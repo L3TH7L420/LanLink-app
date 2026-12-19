@@ -17,7 +17,7 @@ import tkinter as tk
 
 from PIL import Image, ImageTk
 
-from protocol import send_msg, recv_msg, HELLO, FRAME, INPUT, HEARTBEAT
+from protocol import send_msg, recv_msg, HELLO, FRAME, INPUT, HEARTBEAT, CHAT
 
 TK_KEYMAP = {
     "Return": "enter", "BackSpace": "backspace", "Tab": "tab", "space": "space",
@@ -32,13 +32,14 @@ TK_KEYMAP = {
 
 class StreamPanel:
     def __init__(self, parent, host_ip, port=50505,
-                 on_status=None, on_fps=None, on_state=None):
+                 on_status=None, on_fps=None, on_state=None, on_chat=None):
         self.parent = parent
         self.host_ip = host_ip
         self.port = port
         self.on_status = on_status or (lambda s: None)
         self.on_fps = on_fps or (lambda n: None)
         self.on_state = on_state or (lambda c: None)
+        self.on_chat = on_chat or (lambda text: None)
 
         self.sock = None
         self.running = False
@@ -48,6 +49,13 @@ class StreamPanel:
         self._lock = threading.Lock()
         self._map = (0, 0, 1, 1)
         self._frames = 0
+
+        # feature modes
+        self.draw_mode = False
+        self.draw_color = "#ff3b30"
+        self._drawing = False
+        self.game_mode = False
+        self._warping = False
 
         self.label = tk.Label(parent, bg="black", fg="#6b6b76",
                               text="Stream off", font=("Segoe UI", 14),
@@ -124,6 +132,11 @@ class StreamPanel:
                 info = json.loads(payload)
                 self.remote_w = int(info["w"])
                 self.remote_h = int(info["h"])
+            elif mtype == CHAT:
+                try:
+                    self.on_chat(json.loads(payload).get("text", ""))
+                except ValueError:
+                    pass
             elif mtype == HEARTBEAT:
                 pass
 
@@ -190,11 +203,48 @@ class StreamPanel:
             pass
 
     def _on_move(self, e):
+        if self.draw_mode:
+            if self._drawing:
+                rx, ry = self._to_remote(e.x, e.y)
+                self._send({"t": "draw_move", "x": rx, "y": ry})
+            return
+        if self.game_mode:
+            if self._warping:            # ignore the synthetic warp event
+                self._warping = False
+                return
+            cx = self.label.winfo_width() // 2
+            cy = self.label.winfo_height() // 2
+            dx, dy = e.x - cx, e.y - cy
+            if dx or dy:
+                _, _, dw, dh = self._map
+                sx = self.remote_w / dw if dw else 1.0
+                sy = self.remote_h / dh if dh else 1.0
+                self._send({"t": "move_rel", "dx": int(dx * sx), "dy": int(dy * sy)})
+                self._warping = True
+                try:
+                    self.label.event_generate("<Motion>", warp=True, x=cx, y=cy)
+                except tk.TclError:
+                    self._warping = False
+            return
         rx, ry = self._to_remote(e.x, e.y)
         self._send({"t": "move", "x": rx, "y": ry})
 
     def _on_click(self, e, button, down):
         self.label.focus_set()
+        if self.draw_mode:
+            if button != "left":
+                return
+            if down:
+                self._drawing = True
+                rx, ry = self._to_remote(e.x, e.y)
+                self._send({"t": "draw_down", "x": rx, "y": ry, "color": self.draw_color})
+            else:
+                self._drawing = False
+                self._send({"t": "draw_up"})
+            return
+        if self.game_mode:
+            self._send({"t": "btn", "b": button, "down": down})
+            return
         rx, ry = self._to_remote(e.x, e.y)
         self._send({"t": "click", "x": rx, "y": ry, "b": button, "down": down})
 
@@ -211,3 +261,41 @@ class StreamPanel:
             else:
                 return
         self._send({"t": "key", "k": name, "down": down})
+
+    # ---- feature controls -------------------------------------------------
+    def set_draw_mode(self, on):
+        self.draw_mode = bool(on)
+        self._drawing = False
+        if self.draw_mode and self.game_mode:
+            self.set_game_mode(False)
+        self._send({"t": "draw_mode", "on": self.draw_mode})
+        try:
+            self.label.configure(cursor="pencil" if self.draw_mode else "arrow")
+        except tk.TclError:
+            pass
+
+    def set_draw_color(self, color):
+        self.draw_color = color
+
+    def clear_drawing(self):
+        self._send({"t": "draw_clear"})
+
+    def set_game_mode(self, on):
+        self.game_mode = bool(on)
+        if self.game_mode and self.draw_mode:
+            self.set_draw_mode(False)
+        try:
+            self.label.configure(cursor="none" if self.game_mode else "arrow")
+        except tk.TclError:
+            pass
+        if self.game_mode:
+            self.label.focus_set()
+
+    def send_chat(self, text):
+        s = self.sock
+        if s is None:
+            return
+        try:
+            send_msg(s, CHAT, json.dumps({"text": text}))
+        except OSError:
+            pass

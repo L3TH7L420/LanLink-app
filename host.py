@@ -23,7 +23,7 @@ from PIL import Image
 from pynput.mouse import Button, Controller as MouseController
 from pynput.keyboard import Controller as KeyboardController, Key, KeyCode
 
-from protocol import send_msg, recv_msg, HELLO, FRAME, INPUT, CONFIG, HEARTBEAT
+from protocol import send_msg, recv_msg, HELLO, FRAME, INPUT, CONFIG, HEARTBEAT, CHAT
 
 PORT = 50505
 
@@ -60,6 +60,8 @@ class Host:
         self._kbd = KeyboardController()
         self.on_status = lambda text: None                    # GUI hook (text)
         self.on_connected = lambda connected, addr="": None   # GUI hook (bool)
+        self.on_draw = lambda ev: None                        # GUI hook (draw event)
+        self.on_chat = lambda text: None                      # GUI hook (chat text)
 
     # ---- lifecycle --------------------------------------------------------
     def start(self):
@@ -175,6 +177,20 @@ class Host:
                     self._apply_input(json.loads(payload))
                 except Exception as e:  # never let one bad event kill the loop
                     self.log(f"input error: {e}")
+            elif mtype == CHAT:
+                try:
+                    self.on_chat(json.loads(payload).get("text", ""))
+                except Exception as e:
+                    self.log(f"chat error: {e}")
+
+    def send_chat(self, text):
+        conn = self._conn
+        if conn is None:
+            return
+        try:
+            send_msg(conn, CHAT, json.dumps({"text": text}))
+        except OSError:
+            pass
 
     def _apply_config(self, payload):
         cfg = json.loads(payload)
@@ -185,8 +201,22 @@ class Host:
 
     def _apply_input(self, ev):
         kind = ev.get("t")
+        if kind is not None and kind.startswith("draw"):
+            self.on_draw(ev)
+            return
         if kind == "move":
             self._mouse.position = (ev["x"], ev["y"])
+        elif kind == "move_rel":
+            # relative movement for Game mode (captured pointer / FPS games)
+            self._mouse.move(int(ev.get("dx", 0)), int(ev.get("dy", 0)))
+        elif kind == "btn":
+            # press/release at the current position (no absolute move)
+            btn = {"left": Button.left, "right": Button.right,
+                   "middle": Button.middle}.get(ev.get("b", "left"), Button.left)
+            if ev.get("down"):
+                self._mouse.press(btn)
+            else:
+                self._mouse.release(btn)
         elif kind == "click":
             self._mouse.position = (ev["x"], ev["y"])
             btn = {"left": Button.left, "right": Button.right,

@@ -8,6 +8,7 @@ Command-line (used by the startup entry):
   --host   launch straight into Host mode and start listening
   --min    start minimized to the system tray (with --host)
 """
+import ctypes
 import socket
 import sys
 import threading
@@ -50,6 +51,134 @@ def _tray_image():
     d = ImageDraw.Draw(img)
     d.ellipse((14, 14, 50, 50), outline=(80, 160, 255), width=6)
     return img
+
+
+class HostExtras:
+    """Host-side draw overlay + chat pop-up. Both are Toplevels off the (often
+    hidden) root, so they appear on the host's screen even when it's in the tray.
+    Called from the host's input thread, so everything hops to the Tk thread."""
+
+    def __init__(self, root):
+        self.root = root
+        self.send = lambda text: None     # wired to host.send_chat
+        self.overlay = None
+        self.canvas = None
+        self._last = None
+        self._color = "#ff3b30"
+        self.chat = None
+        self.chat_log = None
+
+    # ---- draw overlay -----------------------------------------------------
+    def on_draw(self, ev):
+        self.root.after(0, self._draw, ev)
+
+    def _draw(self, ev):
+        t = ev.get("t")
+        if t == "draw_mode":
+            self._show_overlay(ev.get("on"))
+        elif t == "draw_down":
+            self._ensure_overlay()
+            self._color = ev.get("color", self._color)
+            self._last = (ev.get("x", 0), ev.get("y", 0))
+        elif t == "draw_move":
+            if self.canvas is not None and self._last is not None:
+                x, y = ev.get("x", 0), ev.get("y", 0)
+                self.canvas.create_line(self._last[0], self._last[1], x, y,
+                                        fill=self._color, width=4,
+                                        capstyle="round", smooth=True)
+                self._last = (x, y)
+        elif t == "draw_up":
+            self._last = None
+        elif t == "draw_clear":
+            if self.canvas is not None:
+                self.canvas.delete("all")
+
+    def _ensure_overlay(self):
+        if self.overlay is not None:
+            return
+        self.overlay = tk.Toplevel(self.root)
+        self.overlay.attributes("-fullscreen", True)
+        self.overlay.attributes("-topmost", True)
+        self.overlay.configure(bg="#010101")
+        try:
+            self.overlay.attributes("-transparentcolor", "#010101")
+        except tk.TclError:
+            pass
+        self.canvas = tk.Canvas(self.overlay, bg="#010101",
+                                highlightthickness=0, bd=0)
+        self.canvas.pack(fill=tk.BOTH, expand=True)
+        self.overlay.update_idletasks()
+        self._make_click_through(self.overlay)
+
+    def _show_overlay(self, on):
+        if on:
+            self._ensure_overlay()
+            self.overlay.deiconify()
+        elif self.overlay is not None:
+            self.canvas.delete("all")
+            self.overlay.withdraw()
+
+    @staticmethod
+    def _make_click_through(win):
+        # So the host can keep using the PC while annotations float on top.
+        try:
+            hwnd = ctypes.windll.user32.GetParent(win.winfo_id())
+            GWL_EXSTYLE = -20
+            WS_EX_LAYERED = 0x00080000
+            WS_EX_TRANSPARENT = 0x00000020
+            style = ctypes.windll.user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+            ctypes.windll.user32.SetWindowLongW(
+                hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED | WS_EX_TRANSPARENT)
+        except Exception:
+            pass
+
+    # ---- chat pop-up ------------------------------------------------------
+    def on_chat(self, text):
+        self.root.after(0, self._chat_in, text)
+
+    def _chat_in(self, text):
+        self._ensure_chat()
+        self._append("Them", text)
+
+    def _ensure_chat(self):
+        if self.chat is not None:
+            self.chat.deiconify()
+            self.chat.lift()
+            return
+        w, h = 300, 220
+        sw = self.root.winfo_screenwidth()
+        sh = self.root.winfo_screenheight()
+        self.chat = tk.Toplevel(self.root)
+        self.chat.title("LanLink Chat")
+        self.chat.geometry(f"{w}x{h}+{sw - w - 20}+{sh - h - 60}")
+        self.chat.attributes("-topmost", True)
+        self.chat.configure(bg="#16161a")
+        self.chat.protocol("WM_DELETE_WINDOW", self.chat.withdraw)
+        self.chat_log = tk.Text(self.chat, bg="#1e1e26", fg="#f0f0f3", bd=0,
+                                wrap="word", font=("Segoe UI", 10),
+                                state="disabled", padx=8, pady=6)
+        self.chat_log.pack(fill=tk.BOTH, expand=True)
+        entry = tk.Entry(self.chat, bg="#1e1e26", fg="#f0f0f3",
+                         insertbackground="#f0f0f3", relief="flat",
+                         font=("Segoe UI", 10))
+        entry.pack(fill=tk.X, ipady=5)
+
+        def send(*_):
+            t = entry.get().strip()
+            if t:
+                self.send(t)
+                self._append("Me", t)
+                entry.delete(0, tk.END)
+
+        entry.bind("<Return>", send)
+
+    def _append(self, who, text):
+        if self.chat_log is None:
+            return
+        self.chat_log.configure(state="normal")
+        self.chat_log.insert("end", f"{who}: {text}\n")
+        self.chat_log.configure(state="disabled")
+        self.chat_log.see("end")
 
 
 class App:
@@ -121,6 +250,10 @@ class App:
         self.host.on_connected = lambda c, a="": self.root.after(
             0, self._set_connected, c)
         self.host.start()
+        self.extras = HostExtras(self.root)
+        self.host.on_draw = self.extras.on_draw
+        self.host.on_chat = self.extras.on_chat
+        self.extras.send = self.host.send_chat
         self.fileserver = FileServer(log=lambda m: None)
         self.fileserver.start()
         self.responder = discovery.Responder()

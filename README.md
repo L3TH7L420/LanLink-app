@@ -59,6 +59,21 @@ Open `host.py` and change the defaults near the top:
 - `SCALE` – 1.0 = native resolution. Set `0.75` to send a smaller image if the
   2nd PC struggles to keep up at full res.
 
+## Screen tools, chat & game mode
+
+On the **Screen** tab toolbar:
+
+- **Draw** — toggle on, pick Red / Green / Blue, and drag to draw on the other
+  PC's screen. The marks appear as a see-through, click-through overlay on their
+  side (they can keep using the PC under it). **Clear** wipes it.
+- **Game mode** — toggle for games that capture/hide the cursor (most FPS). It
+  switches the mouse from absolute positioning to *relative* movement and hides
+  your local cursor, so aiming works. Toggle it off (or Disconnect) to get your
+  normal pointer back.
+
+**Chat** tab — type with your keyboard here; a small chat window pops up
+bottom-right on the host's screen, and they can type back to you.
+
 ## Auto-update from GitHub
 
 The app checks for a new version **every 10 minutes** and updates itself. The

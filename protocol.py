@@ -11,6 +11,7 @@ FRAME = 0x01      # host -> viewer : JPEG bytes
 INPUT = 0x02      # viewer -> host : JSON input event
 CONFIG = 0x03     # viewer -> host : JSON {"fps":..,"quality":..,"scale":..}
 HEARTBEAT = 0x04  # host -> viewer : empty; keeps an idle connection alive
+CHAT = 0x05       # either way : JSON {"text": "..."}
 
 _HEADER = struct.Struct(">BI")
 
