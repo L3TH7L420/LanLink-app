@@ -1,6 +1,6 @@
 """ClientApp: the control panel on YOUR PC — "Workspace" layout.
 
-Left sidebar (Home / Files / Chat / Settings + device card), a top status bar,
+Left sidebar (Home / Files / Settings + device card), a top status bar,
 and a Home workspace where the live screen is one contained panel beside a
 stats card and placeholder tiles (System info, Clipboard sync) with room to grow.
 Fullscreen expands the screen; the Disconnect toggle stops/starts the session.
@@ -84,16 +84,13 @@ class ClientApp:
         # stacked views
         self.home_frame = tk.Frame(self.content, bg=BG)
         self.files_frame = tk.Frame(self.content, bg=BG)
-        self.chat_frame = tk.Frame(self.content, bg=BG)
         self.settings_frame = tk.Frame(self.content, bg=BG)
-        for f in (self.home_frame, self.files_frame, self.chat_frame,
-                  self.settings_frame):
+        for f in (self.home_frame, self.files_frame, self.settings_frame):
             f.place(relx=0, rely=0, relwidth=1, relheight=1)
 
         # nav (after frames exist so commands can reference them)
         for label, frame in (("\u25a6  Home", self.home_frame),
                              ("\U0001f4c1  Files", self.files_frame),
-                             ("\U0001f4ac  Chat", self.chat_frame),
                              ("\u2699  Settings", self.settings_frame)):
             b = tk.Button(self.sidebar, text=label, anchor="w",
                           command=lambda fr=frame: self._show(fr),
@@ -128,7 +125,6 @@ class ClientApp:
         # ---- build the views ---------------------------------------------
         self._build_home(self.home_frame)
         self.files = FilePanel(self.files_frame, self.host_ip)
-        self._build_chat(self.chat_frame)
         self._build_settings(self.settings_frame)
 
         self.stream.set_game_hotkey(self.game_hotkey)
@@ -163,8 +159,7 @@ class ClientApp:
             screen_body, self.host_ip,
             on_status=lambda t: self.root.after(0, self.statusvar.set, t),
             on_fps=self._set_fps,
-            on_state=self._set_state,
-            on_chat=lambda t: self.root.after(0, self._chat_in, t))
+            on_state=self._set_state)
 
         self._build_toolbar(self.screen_card)
 
@@ -296,41 +291,6 @@ class ClientApp:
         for f, b in self._navbtns.items():
             b.configure(fg="white" if f is frame else MUT,
                         bg="#20202b" if f is frame else SIDE)
-
-    # ---- chat -------------------------------------------------------------
-    def _build_chat(self, parent):
-        tk.Label(parent, text="Chat", bg=BG, fg=FG,
-                 font=("Segoe UI Semibold", 14)).pack(anchor="w", padx=14, pady=(12, 6))
-        self.chat_log = tk.Text(parent, bg=CARD, fg=FG, bd=0, wrap="word",
-                                font=("Segoe UI", 11), state="disabled",
-                                padx=12, pady=10)
-        self.chat_log.pack(fill=tk.BOTH, expand=True, padx=14)
-        row = tk.Frame(parent, bg=BG)
-        row.pack(fill=tk.X, padx=14, pady=10)
-        self.chat_entry = tk.Entry(row, bg=CARD, fg=FG, insertbackground=FG,
-                                   relief="flat", font=("Segoe UI", 11))
-        self.chat_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=7)
-        self.chat_entry.bind("<Return>", lambda e: self._chat_send())
-        tk.Button(row, text="Send", command=self._chat_send, relief="flat",
-                  bg=ACCENT, fg="white", bd=0, padx=18, cursor="hand2").pack(
-                      side=tk.LEFT, padx=(8, 0))
-
-    def _chat_append(self, who, text):
-        self.chat_log.configure(state="normal")
-        self.chat_log.insert("end", f"{who}: {text}\n")
-        self.chat_log.configure(state="disabled")
-        self.chat_log.see("end")
-
-    def _chat_send(self):
-        text = self.chat_entry.get().strip()
-        if not text:
-            return
-        self.stream.send_chat(text)
-        self._chat_append("Me", text)
-        self.chat_entry.delete(0, tk.END)
-
-    def _chat_in(self, text):
-        self._chat_append(self.host_name, text)
 
     # ---- settings + hotkey ------------------------------------------------
     def _build_settings(self, parent):

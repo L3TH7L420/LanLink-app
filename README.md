@@ -61,11 +61,15 @@ Open `host.py` and change the defaults near the top:
 
 ## Workspace layout (v1.1.0)
 
-The viewer is a workspace: a left **sidebar** (Home / Files / Chat / Settings +
+The viewer is a workspace: a left **sidebar** (Home / Files / Settings +
 a device card and Switch PC), a top status bar, and a **Home** screen where the
 live view is one contained panel next to a Connection stats card and placeholder
 tiles for **System info** and **Clipboard sync** (coming soon). Fullscreen on the
 screen panel hides the chrome for a big view; Esc exits.
+
+The **Files** tab is a file explorer of the host's drives: type icons, live
+thumbnails for images, a Type (extension) and Size column, double-click to open
+folders, Up to go back, and Download / Upload.
 
 On the Home screen panel's toolbar:
 
@@ -83,9 +87,6 @@ On the Home screen panel's toolbar:
 
 - **Fullscreen** (⛶) — blows the view up to the whole screen; Esc or the button
   exits.
-
-**Chat** tab — type with your keyboard here; a small chat window pops up
-bottom-right on the host's screen, and they can type back to you.
 
 ## Auto-update from GitHub
 

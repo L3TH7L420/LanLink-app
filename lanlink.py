@@ -257,8 +257,6 @@ class App:
         updater.set_host_mode(True)   # updates relaunch as host, however started
         self.extras = HostExtras(self.root)
         self.host.on_draw = self.extras.on_draw
-        self.host.on_chat = self.extras.on_chat
-        self.extras.send = self.host.send_chat
         self.fileserver = FileServer(log=lambda m: None)
         self.fileserver.start()
         self.responder = discovery.Responder()

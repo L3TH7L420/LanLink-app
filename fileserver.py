@@ -69,6 +69,8 @@ class FileServer:
                 self._get(conn, req["path"])
             elif op == "put":
                 self._put(conn, req)
+            elif op == "thumb":
+                self._thumb(conn, req["path"])
         except (ConnectionError, OSError, ValueError, KeyError) as e:
             try:
                 send_msg(conn, ERR, json.dumps({"error": str(e)}))
@@ -112,6 +114,20 @@ class FileServer:
                     break
                 send_msg(conn, DATA, chunk)
         send_msg(conn, END, b"")
+
+    def _thumb(self, conn, path):
+        # Small JPEG thumbnail for an image file (viewer shows it in the list).
+        try:
+            from PIL import Image
+            im = Image.open(path)
+            im.thumbnail((96, 96))
+            buf = io.BytesIO()
+            im.convert("RGB").save(buf, format="JPEG", quality=70)
+            send_msg(conn, META, json.dumps({"ok": True}))
+            send_msg(conn, DATA, buf.getvalue())
+            send_msg(conn, END, b"")
+        except Exception as e:
+            send_msg(conn, ERR, json.dumps({"error": str(e)}))
 
     def _put(self, conn, req):
         dest = os.path.join(req["path"], req["name"])
