@@ -61,7 +61,7 @@ def _latest():
         data = json.load(r)
     tag = data.get("tag_name", "")
     asset = next((a for a in data.get("assets", [])
-                  if a.get("name", "").lower() == "lanlink.exe"), None)
+                  if a.get("name", "").lower() == "biggieconnect.exe"), None)
     return tag, asset
 
 

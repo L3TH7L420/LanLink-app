@@ -30,7 +30,8 @@ jobs:
 
       - name: Build exe
         run: >
-          pyinstaller --noconfirm --onefile --windowed --name LanLink
+          pyinstaller --noconfirm --onefile --windowed --name BiggieConnect
+          --icon icon.ico
           --hidden-import pynput.keyboard._win32
           --hidden-import pynput.mouse._win32
           lanlink.py
@@ -39,6 +40,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.v }}
-          name: LanLink v${{ steps.ver.outputs.v }}
-          files: dist/LanLink.exe
+          name: BiggieConnect v${{ steps.ver.outputs.v }}
+          files: dist/BiggieConnect.exe
           fail_on_unmatched_files: true

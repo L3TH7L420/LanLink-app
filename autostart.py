@@ -12,7 +12,7 @@ try:
 except ImportError:
     winreg = None
 
-APP_NAME = "LanLinkHost"
+APP_NAME = "BiggieConnect"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 

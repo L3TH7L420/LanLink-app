@@ -1,4 +1,4 @@
-# LanLink
+# BiggieConnect
 
 A tiny remote-desktop between **your own two PCs** over your home LAN. One app,
 two modes:
@@ -13,13 +13,13 @@ No GPU encoding, no internet/relay server — frames go straight across your LAN
 
 1. Install Python 3.9+ (tick **"Add Python to PATH"** during install).
 2. Double-click **`build.bat`**.
-3. When it finishes you'll have **`dist\LanLink.exe`** — a single file.
-4. Copy that `LanLink.exe` to both PCs.
+3. When it finishes you'll have **`dist\BiggieConnect.exe`** — a single file.
+4. Copy that `BiggieConnect.exe` to both PCs.
 
 ## Use it
 
 **On your 2nd PC (the one you want to control), one-time setup:**
-1. Run `LanLink.exe` → **Share this PC (Host)**.
+1. Run `BiggieConnect.exe` → **Share this PC (Host)**.
 2. First run, Windows Firewall will ask — allow it on **Private networks**.
 3. Tick **"Start automatically when Windows starts (minimized)"**.
 4. That's it. From now on the PC boots straight into a hidden background
@@ -28,7 +28,7 @@ No GPU encoding, no internet/relay server — frames go straight across your LAN
    itself on the LAN the whole time so you never type an IP.
 
 **On this PC, whenever you want in:**
-1. Run `LanLink.exe`. It finds your 2nd PC on the LAN and **connects
+1. Run `BiggieConnect.exe`. It finds your 2nd PC on the LAN and **connects
    automatically** — straight into the control panel, no IP typing.
 2. The panel stays open with two tabs:
    - **Screen** — the live view; click and type to drive the other PC.
@@ -95,21 +95,21 @@ plumbing:
 
 - `version.py` holds the current version (e.g. `1.0.0`).
 - `.github/workflows/build.yml` runs on every push to `main`: it builds
-  `LanLink.exe` with PyInstaller and publishes it as a GitHub **Release** tagged
+  `BiggieConnect.exe` with PyInstaller and publishes it as a GitHub **Release** tagged
   `v<version>`.
 - `updater.py` (running inside the app) polls the repo's latest release; if the
-  tag is newer than the running build, it downloads the new `LanLink.exe` and
+  tag is newer than the running build, it downloads the new `BiggieConnect.exe` and
   swaps it in on a 2-second restart.
 
 **One-time repo setup** (the session that built this couldn't create the repo
 for you). On a PC with Git + the GitHub CLI:
 
 ```
-cd C:\Users\brand\Documents\Projects\LanLink
+cd C:\Users\brand\Documents\Projects\BiggieConnect
 gh repo create L3TH7L420/LanLink-app --public --source=. --remote=origin --push
 ```
 
-(or make an empty `LanLink` repo on github.com and `git push` to it). The push
+(or make an empty `BiggieConnect` repo on github.com and `git push` to it). The push
 triggers the build; a release appears a few minutes later and auto-update is
 live. To ship an update later, bump the number in `version.py` and push — every
 running copy updates itself within 10 minutes.
@@ -123,6 +123,6 @@ running copy updates itself within 10 minutes.
   of the same router that's still fine; different subnets/VLANs won't see each
   other.
 - The host controls the normal desktop. Windows UAC prompts (the dark "Do you
-  want to allow…" screen) won't accept remote input unless `LanLink.exe` is run
+  want to allow…" screen) won't accept remote input unless `BiggieConnect.exe` is run
   as administrator — a Windows security rule, not a bug.
 - Only one viewer connects at a time.

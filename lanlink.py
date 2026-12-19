@@ -47,9 +47,11 @@ def get_lan_ip():
 
 
 def _tray_image():
-    img = PILImage.new("RGB", (64, 64), (22, 22, 26))
+    img = PILImage.new("RGBA", (64, 64), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.ellipse((14, 14, 50, 50), outline=(80, 160, 255), width=6)
+    d.rounded_rectangle((4, 4, 60, 60), radius=14, fill=(91, 140, 255, 255))
+    d.rounded_rectangle((15, 19, 39, 41), radius=4, outline=(255, 255, 255, 255), width=4)
+    d.rounded_rectangle((27, 25, 51, 47), radius=4, outline=(255, 255, 255, 255), width=4)
     return img
 
 
@@ -149,7 +151,7 @@ class HostExtras:
         sw = self.root.winfo_screenwidth()
         sh = self.root.winfo_screenheight()
         self.chat = tk.Toplevel(self.root)
-        self.chat.title("LanLink Chat")
+        self.chat.title("BiggieConnect Chat")
         self.chat.geometry(f"{w}x{h}+{sw - w - 20}+{sh - h - 60}")
         self.chat.attributes("-topmost", True)
         self.chat.configure(bg="#16161a")
@@ -190,7 +192,7 @@ class App:
         self.tray = None
         self._connect_mode = "control"
         self.status = tk.StringVar(value="")
-        root.title("LanLink")
+        root.title("BiggieConnect")
         root.configure(bg=BG)
         root.geometry("460x420")
         root.minsize(420, 380)
@@ -230,7 +232,7 @@ class App:
     # ---- home -------------------------------------------------------------
     def _home(self):
         self._clear()
-        self._header(self.root, "LanLink",
+        self._header(self.root, "BiggieConnect",
                      "Remote desktop between your two PCs, over the LAN")
         self._button(self.root, "Share this PC   (Host)",
                      self.show_host, primary=True)
@@ -348,9 +350,9 @@ class App:
         if not HAVE_TRAY or self.tray is not None:
             return
         self.tray = pystray.Icon(
-            "LanLink", _tray_image(), "LanLink Host",
+            "BiggieConnect", _tray_image(), "BiggieConnect",
             menu=pystray.Menu(
-                pystray.MenuItem("Open LanLink",
+                pystray.MenuItem("Open BiggieConnect",
                                  lambda *_: self.root.after(0, self._from_tray),
                                  default=True),
                 pystray.MenuItem("Quit",
@@ -440,7 +442,7 @@ class App:
     # ---- auto-connect on open --------------------------------------------
     def autostart_connect(self):
         self._clear()
-        self._header(self.root, "LanLink", "Looking for your PC\u2026")
+        self._header(self.root, "BiggieConnect", "Looking for your PC\u2026")
 
         def scan():
             hosts = discovery.discover()
@@ -468,6 +470,12 @@ class App:
 
 def main():
     root = tk.Tk()
+    try:
+        from PIL import ImageTk
+        root._iconimg = ImageTk.PhotoImage(_tray_image())
+        root.iconphoto(True, root._iconimg)
+    except Exception:
+        pass
     app = App(root)
     updater.start(log=lambda m: None)     # check GitHub for updates every 10 min
     if "--host" in sys.argv:

@@ -37,7 +37,7 @@ class ClientApp:
         self._capturing = False
         self._fs = False
 
-        root.title(f"LanLink \u2014 {self.host_name}")
+        root.title(f"BiggieConnect \u2014 {self.host_name}")
         root.geometry("1200x780")
         root.minsize(960, 620)
         root.configure(bg=BG)
@@ -51,8 +51,8 @@ class ClientApp:
         brand.pack(fill=tk.X, padx=12, pady=(14, 12))
         tk.Label(brand, text="L", bg=ACCENT, fg="white", font=("Segoe UI", 13, "bold"),
                  width=2).pack(side=tk.LEFT)
-        tk.Label(brand, text="LanLink", bg=SIDE, fg=FG,
-                 font=("Segoe UI Semibold", 13)).pack(side=tk.LEFT, padx=8)
+        tk.Label(brand, text="BiggieConnect", bg=SIDE, fg=FG,
+                 font=("Segoe UI Semibold", 12)).pack(side=tk.LEFT, padx=8)
 
         self._navbtns = {}
         self.mainwrap = tk.Frame(root, bg=BG)       # created early for refs
