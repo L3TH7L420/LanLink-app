@@ -18,7 +18,9 @@ from version import __version__
 
 REPO = "L3TH7L420/LanLink"          # owner/repo — where releases are published
 CHECK_SECONDS = 600                 # every 10 minutes
+FIRST_DELAY = 4                     # first check almost right after launch
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
+VERSION = __version__               # exposed for the UI
 
 # Remember whether we're running as the host, so an auto-update relaunches in
 # the same role no matter how the app was originally started.
@@ -35,8 +37,9 @@ def start(log=print):
 
 
 def _loop(log):
-    # small initial delay so startup isn't competing with the update check
-    time.sleep(20)
+    # First check almost right after launch (covers startup + first-open),
+    # then every 10 minutes.
+    time.sleep(FIRST_DELAY)
     while True:
         try:
             _check(log)
@@ -49,21 +52,50 @@ def _ver_tuple(v):
     return tuple(int(x) for x in str(v).strip().lstrip("v").split(".") if x.isdigit())
 
 
-def _check(log):
+def _latest():
+    """Return (tag, asset_dict_or_None) for the latest release, or ('', None)."""
     req = urllib.request.Request(
         API_LATEST,
         headers={"Accept": "application/vnd.github+json", "User-Agent": "LanLink"})
     with urllib.request.urlopen(req, timeout=15) as r:
         data = json.load(r)
     tag = data.get("tag_name", "")
-    if not tag or _ver_tuple(tag) <= _ver_tuple(__version__):
-        return
     asset = next((a for a in data.get("assets", [])
                   if a.get("name", "").lower() == "lanlink.exe"), None)
-    if not asset:
+    return tag, asset
+
+
+def _check(log):
+    tag, asset = _latest()
+    if not tag or _ver_tuple(tag) <= _ver_tuple(__version__) or not asset:
         return
     log(f"New version {tag} available — updating…")
     _download_and_swap(asset["browser_download_url"], log)
+
+
+def check_now(status_cb=lambda s: None):
+    """Manual 'Check for updates' — reports a short status string back."""
+    def run():
+        try:
+            tag, asset = _latest()
+            if not tag:
+                status_cb("Couldn't read releases")
+            elif _ver_tuple(tag) <= _ver_tuple(__version__):
+                status_cb(f"Up to date ({__version__})")
+            elif not getattr(sys, "frozen", False):
+                status_cb(f"{tag} available \u2014 run the built .exe to auto-update")
+            elif not asset:
+                status_cb(f"{tag} available (no .exe on the release)")
+            else:
+                status_cb(f"Updating to {tag}\u2026")
+                _download_and_swap(asset["browser_download_url"], lambda m: None)
+        except Exception as e:
+            msg = str(e)
+            if "404" in msg:
+                status_cb("Can't reach releases (is the repo public?)")
+            else:
+                status_cb(f"Check failed: {msg}")
+    threading.Thread(target=run, daemon=True).start()
 
 
 def _download_and_swap(url, log):

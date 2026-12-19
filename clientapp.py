@@ -10,6 +10,7 @@ import tkinter as tk
 from viewer import StreamPanel
 from filebrowser import FilePanel
 import config
+import updater
 
 BG = "#14141b"
 SIDE = "#0f0f15"
@@ -120,7 +121,9 @@ class ClientApp:
             tk.Button(self.sidebar, text="\u21c4  Switch PC", anchor="w",
                       command=self._to_menu, relief="flat", bg=SIDE, fg=DIM,
                       bd=0, padx=14, pady=8, cursor="hand2",
-                      font=("Segoe UI", 10)).pack(fill=tk.X, padx=8, pady=(0, 8))
+                      font=("Segoe UI", 10)).pack(fill=tk.X, padx=8, pady=(0, 2))
+        tk.Label(self.sidebar, text=f"v{updater.VERSION}", bg=SIDE, fg=DIM,
+                 font=("Consolas", 9)).pack(anchor="w", padx=14, pady=(0, 8))
 
         # ---- build the views ---------------------------------------------
         self._build_home(self.home_frame)
@@ -353,7 +356,22 @@ class ClientApp:
         tk.Label(parent, text="Click Change, then press the key you want. Esc cancels, "
                  "so you're never stuck mid-bind.", bg=BG, fg=DIM,
                  font=("Segoe UI", 9), wraplength=540, justify="left").pack(
-                     anchor="w", padx=14, pady=(10, 0))
+                     anchor="w", padx=14, pady=(10, 20))
+
+        tk.Label(parent, text=f"Updates \u2014 you're on v{updater.VERSION}", bg=BG,
+                 fg="#c8c8d0", font=("Segoe UI", 11)).pack(anchor="w", padx=14)
+        urow = tk.Frame(parent, bg=BG)
+        urow.pack(fill=tk.X, padx=14, pady=(6, 0))
+        tk.Button(urow, text="Check for updates", command=self._check_updates,
+                  relief="flat", bg=OFF, fg="white", bd=0, padx=14, pady=5,
+                  cursor="hand2").pack(side=tk.LEFT)
+        self.update_var = tk.StringVar(value="")
+        tk.Label(urow, textvariable=self.update_var, bg=BG, fg=DIM,
+                 font=("Segoe UI", 10)).pack(side=tk.LEFT, padx=10)
+
+    def _check_updates(self):
+        self.update_var.set("Checking\u2026")
+        updater.check_now(lambda s: self.root.after(0, self.update_var.set, s))
 
     def _global_key(self, e):
         if self._capturing:
