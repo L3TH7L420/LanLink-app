@@ -16,7 +16,7 @@ import urllib.request
 
 from version import __version__
 
-REPO = "L3TH7L420/LanLink"          # owner/repo — where releases are published
+REPO = "L3TH7L420/LanLink-app"      # owner/repo — where releases are published
 CHECK_SECONDS = 600                 # every 10 minutes
 FIRST_DELAY = 4                     # first check almost right after launch
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"

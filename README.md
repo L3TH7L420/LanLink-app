@@ -106,7 +106,7 @@ for you). On a PC with Git + the GitHub CLI:
 
 ```
 cd C:\Users\brand\Documents\Projects\LanLink
-gh repo create L3TH7L420/LanLink --private --source=. --remote=origin --push
+gh repo create L3TH7L420/LanLink-app --public --source=. --remote=origin --push
 ```
 
 (or make an empty `LanLink` repo on github.com and `git push` to it). The push
