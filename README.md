@@ -59,9 +59,15 @@ Open `host.py` and change the defaults near the top:
 - `SCALE` – 1.0 = native resolution. Set `0.75` to send a smaller image if the
   2nd PC struggles to keep up at full res.
 
-## Screen tools, chat & game mode
+## Workspace layout (v1.1.0)
 
-On the **Screen** tab toolbar:
+The viewer is a workspace: a left **sidebar** (Home / Files / Chat / Settings +
+a device card and Switch PC), a top status bar, and a **Home** screen where the
+live view is one contained panel next to a Connection stats card and placeholder
+tiles for **System info** and **Clipboard sync** (coming soon). Fullscreen on the
+screen panel hides the chrome for a big view; Esc exits.
+
+On the Home screen panel's toolbar:
 
 - **Draw** — toggle on, pick Red / Green / Blue, and drag to draw on the other
   PC's screen. The marks appear as a see-through, click-through overlay on their

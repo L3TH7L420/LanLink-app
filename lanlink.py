@@ -460,6 +460,7 @@ class App:
 
     def _back_to_home(self):
         self.client = None
+        self.root.minsize(420, 380)
         self.root.geometry("460x420")
         self.root.protocol("WM_DELETE_WINDOW", self._on_close_root)
         self._home()
