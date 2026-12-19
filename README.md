@@ -73,6 +73,12 @@ On the **Screen** tab toolbar:
   press a key; **Esc cancels** the rebind). Press the hotkey again, or
   Disconnect, to get your normal pointer back.
 
+- **Control lock** (🔓/🔒 button) — locks input so moving your mouse over the
+  view *doesn't* move their cursor. Drawing still works while locked — handy for
+  pointing things out without taking over.
+- **Fullscreen** (⛶) — blows the view up to the whole screen; Esc or the button
+  exits.
+
 **Chat** tab — type with your keyboard here; a small chat window pops up
 bottom-right on the host's screen, and they can type back to you.
 

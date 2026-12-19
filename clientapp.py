@@ -65,6 +65,7 @@ class ClientApp:
 
         body = tk.Frame(root, bg=BG)
         body.pack(fill=tk.BOTH, expand=True, padx=12, pady=8)
+        self.header, self.tabbar, self.body = header, tabbar, body
         self.screen_frame = tk.Frame(body, bg="black")
         self.files_frame = tk.Frame(body, bg=BG)
         self.chat_frame = tk.Frame(body, bg=BG)
@@ -130,13 +131,24 @@ class ClientApp:
             self._swatches.append((hexcol, sw))
         tk.Button(bar, text="Clear", command=self._clear_draw, relief="flat",
                   bg=OFF, fg="white", bd=0, padx=10, pady=5,
-                  cursor="hand2").pack(side=tk.LEFT, padx=(6, 4), pady=6)
+                  cursor="hand2").pack(side=tk.LEFT, padx=(6, 10), pady=6)
+
+        self.lock_btn = tk.Button(bar, text="\U0001f513 Control",
+                                  command=self._toggle_lock, relief="flat",
+                                  bg=OFF, fg="white", bd=0, padx=12, pady=5,
+                                  cursor="hand2")
+        self.lock_btn.pack(side=tk.LEFT, padx=4, pady=6)
 
         self.game_btn = tk.Button(bar, text="\U0001f3ae Game mode",
                                   command=self._toggle_game, relief="flat",
                                   bg=OFF, fg="white", bd=0, padx=12, pady=5,
                                   cursor="hand2")
         self.game_btn.pack(side=tk.RIGHT, padx=8, pady=6)
+        self.fs_btn = tk.Button(bar, text="\u26f6 Fullscreen",
+                                command=self._toggle_fullscreen, relief="flat",
+                                bg=OFF, fg="white", bd=0, padx=12, pady=5,
+                                cursor="hand2")
+        self.fs_btn.pack(side=tk.RIGHT, padx=4, pady=6)
         self._hint = tk.Label(bar, text="", bg="#101014", fg="#6b6b76",
                               font=("Segoe UI", 9))
         self._hint.pack(side=tk.RIGHT, padx=6)
@@ -161,6 +173,38 @@ class ClientApp:
 
     def _clear_draw(self):
         self.stream.clear_drawing()
+
+    def _toggle_lock(self):
+        locked = not self.stream.control_locked
+        self.stream.set_control_lock(locked)
+        if locked:
+            self.lock_btn.configure(text="\U0001f512 Locked", bg=ACCENT)
+            self._hint.configure(
+                text="Control locked \u2014 your mouse won't move theirs "
+                     "(you can still draw)")
+        else:
+            self.lock_btn.configure(text="\U0001f513 Control", bg=OFF)
+            self._hint.configure(text="")
+
+    def _toggle_fullscreen(self):
+        if getattr(self, "_fs", False):
+            self._exit_fullscreen()
+            return
+        self._fs = True
+        self._show(self.screen_frame)
+        self.header.pack_forget()
+        self.tabbar.pack_forget()
+        self.root.attributes("-fullscreen", True)
+        self.root.bind("<Escape>", lambda e: self._exit_fullscreen())
+        self.fs_btn.configure(bg=ACCENT, text="\u26f6 Exit")
+
+    def _exit_fullscreen(self):
+        self._fs = False
+        self.root.attributes("-fullscreen", False)
+        self.root.unbind("<Escape>")
+        self.header.pack(fill=tk.X, padx=12, pady=(10, 4), before=self.body)
+        self.tabbar.pack(fill=tk.X, padx=12, before=self.body)
+        self.fs_btn.configure(bg=OFF, text="\u26f6 Fullscreen")
 
     def _toggle_game(self):
         on = not self.stream.game_mode

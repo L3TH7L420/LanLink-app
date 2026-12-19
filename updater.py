@@ -20,6 +20,15 @@ REPO = "L3TH7L420/LanLink"          # owner/repo — where releases are publishe
 CHECK_SECONDS = 600                 # every 10 minutes
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 
+# Remember whether we're running as the host, so an auto-update relaunches in
+# the same role no matter how the app was originally started.
+_host_mode = "--host" in sys.argv
+
+
+def set_host_mode(on):
+    global _host_mode
+    _host_mode = bool(on)
+
 
 def start(log=print):
     threading.Thread(target=_loop, args=(log,), daemon=True).start()
@@ -71,8 +80,8 @@ def _download_and_swap(url, log):
                 break
             f.write(chunk)
 
-    # Relaunch with the same role it's running now.
-    relaunch_args = "--host --min" if "--host" in sys.argv else ""
+    # Relaunch in the same role it's running now (host stays host).
+    relaunch_args = "--host --min" if _host_mode else ""
     bat = os.path.join(folder, "_update.bat")
     with open(bat, "w") as f:
         f.write(

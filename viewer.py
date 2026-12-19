@@ -57,6 +57,8 @@ class StreamPanel:
         self.game_mode = False
         self._warping = False
         self.game_hotkey = "F10"      # keysym; the dashboard keeps this in sync
+        self.control_locked = False   # when True, hovering/clicking/typing is NOT
+        #                               sent to the host — but drawing still works
 
         self.label = tk.Label(parent, bg="black", fg="#6b6b76",
                               text="Stream off", font=("Segoe UI", 14),
@@ -209,6 +211,8 @@ class StreamPanel:
                 rx, ry = self._to_remote(e.x, e.y)
                 self._send({"t": "draw_move", "x": rx, "y": ry})
             return
+        if self.control_locked:
+            return
         if self.game_mode:
             if self._warping:            # ignore the synthetic warp event
                 self._warping = False
@@ -243,6 +247,8 @@ class StreamPanel:
                 self._drawing = False
                 self._send({"t": "draw_up"})
             return
+        if self.control_locked:
+            return
         if self.game_mode:
             self._send({"t": "btn", "b": button, "down": down})
             return
@@ -250,11 +256,15 @@ class StreamPanel:
         self._send({"t": "click", "x": rx, "y": ry, "b": button, "down": down})
 
     def _scroll(self, dx, dy):
+        if self.control_locked:
+            return
         self._send({"t": "scroll", "dx": dx, "dy": dy})
 
     def _on_key(self, e, down):
         if e.keysym == self.game_hotkey:
             return   # reserved for the Game-mode toggle; don't forward it
+        if self.control_locked:
+            return   # locked: don't send keystrokes to the host
         name = TK_KEYMAP.get(e.keysym)
         if name is None:
             if e.char and len(e.char) == 1 and e.char.isprintable():
@@ -282,6 +292,9 @@ class StreamPanel:
 
     def set_game_hotkey(self, keysym):
         self.game_hotkey = keysym
+
+    def set_control_lock(self, on):
+        self.control_locked = bool(on)
 
     def clear_drawing(self):
         self._send({"t": "draw_clear"})

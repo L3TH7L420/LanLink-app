@@ -250,6 +250,7 @@ class App:
         self.host.on_connected = lambda c, a="": self.root.after(
             0, self._set_connected, c)
         self.host.start()
+        updater.set_host_mode(True)   # updates relaunch as host, however started
         self.extras = HostExtras(self.root)
         self.host.on_draw = self.extras.on_draw
         self.host.on_chat = self.extras.on_chat
