@@ -69,9 +69,11 @@ screen panel hides the chrome for a big view; Esc exits.
 
 On the Home screen panel's toolbar:
 
-- **Draw** — toggle on, pick Red / Green / Blue, and drag to draw on the other
-  PC's screen. The marks appear as a see-through, click-through overlay on their
-  side (they can keep using the PC under it). **Clear** wipes it.
+- **Control lock = draw** (🔓/🔒 button) — this is the one switch. **Unlocked**,
+  your mouse and keyboard drive the other PC. **Locked**, you can't move their
+  cursor — instead, drag to **draw** on their screen in the selected colour
+  (Red / Green / Blue), as a see-through, click-through overlay they can work
+  under. **Clear** wipes it.
 - **Game mode** — toggle for games that capture/hide the cursor (most FPS). It
   switches the mouse from absolute positioning to *relative* movement and hides
   your local cursor, so aiming works. There's a **hotkey** (default **F10**) that
@@ -79,9 +81,6 @@ On the Home screen panel's toolbar:
   press a key; **Esc cancels** the rebind). Press the hotkey again, or
   Disconnect, to get your normal pointer back.
 
-- **Control lock** (🔓/🔒 button) — locks input so moving your mouse over the
-  view *doesn't* move their cursor. Drawing still works while locked — handy for
-  pointing things out without taking over.
 - **Fullscreen** (⛶) — blows the view up to the whole screen; Esc or the button
   exits.
 

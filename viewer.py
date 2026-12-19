@@ -51,7 +51,6 @@ class StreamPanel:
         self._frames = 0
 
         # feature modes
-        self.draw_mode = False
         self.draw_color = "#ff3b30"
         self._drawing = False
         self.game_mode = False
@@ -206,12 +205,11 @@ class StreamPanel:
             pass
 
     def _on_move(self, e):
-        if self.draw_mode:
+        # Locked = draw (you're pointing things out). Unlocked = control.
+        if self.control_locked:
             if self._drawing:
                 rx, ry = self._to_remote(e.x, e.y)
                 self._send({"t": "draw_move", "x": rx, "y": ry})
-            return
-        if self.control_locked:
             return
         if self.game_mode:
             if self._warping:            # ignore the synthetic warp event
@@ -236,7 +234,7 @@ class StreamPanel:
 
     def _on_click(self, e, button, down):
         self.label.focus_set()
-        if self.draw_mode:
+        if self.control_locked:
             if button != "left":
                 return
             if down:
@@ -246,8 +244,6 @@ class StreamPanel:
             else:
                 self._drawing = False
                 self._send({"t": "draw_up"})
-            return
-        if self.control_locked:
             return
         if self.game_mode:
             self._send({"t": "btn", "b": button, "down": down})
@@ -276,17 +272,6 @@ class StreamPanel:
         self._send({"t": "key", "k": name, "down": down})
 
     # ---- feature controls -------------------------------------------------
-    def set_draw_mode(self, on):
-        self.draw_mode = bool(on)
-        self._drawing = False
-        if self.draw_mode and self.game_mode:
-            self.set_game_mode(False)
-        self._send({"t": "draw_mode", "on": self.draw_mode})
-        try:
-            self.label.configure(cursor="pencil" if self.draw_mode else "arrow")
-        except tk.TclError:
-            pass
-
     def set_draw_color(self, color):
         self.draw_color = color
 
@@ -295,14 +280,23 @@ class StreamPanel:
 
     def set_control_lock(self, on):
         self.control_locked = bool(on)
+        self._drawing = False
+        if self.control_locked and self.game_mode:
+            self.set_game_mode(False)
+        # lock drives the host's drawing overlay: show when locked, hide when not
+        self._send({"t": "draw_mode", "on": self.control_locked})
+        try:
+            self.label.configure(cursor="pencil" if self.control_locked else "arrow")
+        except tk.TclError:
+            pass
 
     def clear_drawing(self):
         self._send({"t": "draw_clear"})
 
     def set_game_mode(self, on):
         self.game_mode = bool(on)
-        if self.game_mode and self.draw_mode:
-            self.set_draw_mode(False)
+        if self.game_mode and self.control_locked:
+            self.set_control_lock(False)
         try:
             self.label.configure(cursor="none" if self.game_mode else "arrow")
         except tk.TclError:

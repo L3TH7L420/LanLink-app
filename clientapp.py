@@ -211,7 +211,6 @@ class ClientApp:
         bar = tk.Frame(parent, bg="#101017")
         bar.pack(fill=tk.X, padx=12, pady=10)
         self.lock_btn = self._tbtn(bar, "\U0001f513 Control", self._toggle_lock)
-        self.draw_btn = self._tbtn(bar, "\u270e Draw", self._toggle_draw)
         self._swatches = []
         for _, hexcol in COLORS:
             sw = tk.Button(bar, bg=hexcol, width=2, relief="flat", bd=2,
@@ -237,24 +236,19 @@ class ClientApp:
     def _toggle_lock(self):
         locked = not self.stream.control_locked
         self.stream.set_control_lock(locked)
-        self.lock_btn.configure(text="\U0001f512 Locked" if locked else "\U0001f513 Control",
-                                bg=ACCENT if locked else OFF)
-        self.stat_mode.set("Locked" if locked else "Control")
-        self._hint.configure(text="Your mouse won't move theirs (drawing still works)"
-                             if locked else "")
-
-    def _toggle_draw(self):
-        on = not self.stream.draw_mode
-        self.stream.set_draw_mode(on)
-        self.draw_btn.configure(bg=ACCENT if on else OFF)
-        if on:
+        self.lock_btn.configure(
+            text="\U0001f512 Draw (locked)" if locked else "\U0001f513 Control",
+            bg=ACCENT if locked else OFF)
+        if locked:
             self.game_btn.configure(bg=OFF)
+        self.stat_mode.set("Draw" if locked else "Control")
+        self._hint.configure(
+            text="Locked \u2014 drag to draw (pick a colour). Unlock to control."
+            if locked else "")
 
     def _pick_color(self, hexcol):
         self.stream.set_draw_color(hexcol)
         self._mark_color(hexcol)
-        if not self.stream.draw_mode:
-            self._toggle_draw()
 
     def _mark_color(self, hexcol):
         for c, sw in self._swatches:
@@ -268,7 +262,7 @@ class ClientApp:
         self.stream.set_game_mode(on)
         self.game_btn.configure(bg=ACCENT if on else OFF)
         if on:
-            self.draw_btn.configure(bg=OFF)
+            self.lock_btn.configure(text="\U0001f513 Control", bg=OFF)
         self.stat_mode.set("Game" if on else "Control")
         self._hint.configure(
             text=f"Game mode ON \u2014 press {self.game_hotkey} to release" if on else "")
