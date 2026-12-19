@@ -56,6 +56,7 @@ class StreamPanel:
         self._drawing = False
         self.game_mode = False
         self._warping = False
+        self.game_hotkey = "F10"      # keysym; the dashboard keeps this in sync
 
         self.label = tk.Label(parent, bg="black", fg="#6b6b76",
                               text="Stream off", font=("Segoe UI", 14),
@@ -252,6 +253,8 @@ class StreamPanel:
         self._send({"t": "scroll", "dx": dx, "dy": dy})
 
     def _on_key(self, e, down):
+        if e.keysym == self.game_hotkey:
+            return   # reserved for the Game-mode toggle; don't forward it
         name = TK_KEYMAP.get(e.keysym)
         if name is None:
             if e.char and len(e.char) == 1 and e.char.isprintable():
@@ -276,6 +279,9 @@ class StreamPanel:
 
     def set_draw_color(self, color):
         self.draw_color = color
+
+    def set_game_hotkey(self, keysym):
+        self.game_hotkey = keysym
 
     def clear_drawing(self):
         self._send({"t": "draw_clear"})

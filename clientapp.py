@@ -8,6 +8,7 @@ import tkinter as tk
 
 from viewer import StreamPanel
 from filebrowser import FilePanel
+import config
 
 BG = "#16161a"
 FG = "#f0f0f3"
@@ -24,6 +25,9 @@ class ClientApp:
         self.host_name = host.get("name", host["ip"])
         self.on_home = on_home
         self.streaming = False
+        self.settings = config.load()
+        self.game_hotkey = self.settings.get("game_hotkey", "F10")
+        self._capturing = False
 
         root.title(f"LanLink \u2014 {self.host_name}")
         root.geometry("1180x780")
@@ -64,11 +68,14 @@ class ClientApp:
         self.screen_frame = tk.Frame(body, bg="black")
         self.files_frame = tk.Frame(body, bg=BG)
         self.chat_frame = tk.Frame(body, bg=BG)
-        for f in (self.screen_frame, self.files_frame, self.chat_frame):
+        self.settings_frame = tk.Frame(body, bg=BG)
+        for f in (self.screen_frame, self.files_frame, self.chat_frame,
+                  self.settings_frame):
             f.place(relx=0, rely=0, relwidth=1, relheight=1)
         self._mk_tab(tabbar, "Screen", self.screen_frame)
         self._mk_tab(tabbar, "Files", self.files_frame)
         self._mk_tab(tabbar, "Chat", self.chat_frame)
+        self._mk_tab(tabbar, "Settings", self.settings_frame)
 
         # ---- screen toolbar + panel --------------------------------------
         self._build_screen_toolbar(self.screen_frame)
@@ -79,8 +86,13 @@ class ClientApp:
             on_state=self._set_state,
             on_chat=lambda t: self.root.after(0, self._chat_in, t))
 
+        self.stream.set_game_hotkey(self.game_hotkey)
         self.files = FilePanel(self.files_frame, self.host_ip)
         self._build_chat(self.chat_frame)
+        self._build_settings(self.settings_frame)
+
+        # Global hotkey (works whatever tab/focus): toggle Game mode.
+        self.root.bind_all("<KeyPress>", self._global_key)
 
         self._show(self.screen_frame)
         self.streaming = True
@@ -157,8 +169,50 @@ class ClientApp:
         if on:
             self.draw_btn.configure(bg=OFF)
         self._hint.configure(
-            text="Game mode: pointer captured \u2014 press to release? use Menu/Disconnect"
+            text=f"Game mode ON \u2014 press {self.game_hotkey} to release"
             if on else "")
+
+    # ---- hotkey -----------------------------------------------------------
+    def _global_key(self, e):
+        if self._capturing:
+            self._finish_rebind(e.keysym)
+            return
+        if e.keysym == self.game_hotkey:
+            self._toggle_game()
+
+    def _start_rebind(self):
+        self._capturing = True
+        self.hotkey_btn.configure(text="Press a key\u2026  (Esc cancels)", bg=ACCENT)
+
+    def _finish_rebind(self, keysym):
+        self._capturing = False
+        if keysym != "Escape":              # Esc = cancel, never binds
+            self.game_hotkey = keysym
+            self.settings["game_hotkey"] = keysym
+            config.save(self.settings)
+            self.stream.set_game_hotkey(keysym)
+        self.hotkey_var.set(self.game_hotkey)
+        self.hotkey_btn.configure(text="Change", bg=OFF)
+
+    def _build_settings(self, parent):
+        tk.Label(parent, text="Settings", bg=BG, fg=FG,
+                 font=("Segoe UI Semibold", 14)).pack(anchor="w", pady=(6, 12))
+        row = tk.Frame(parent, bg=BG)
+        row.pack(fill=tk.X, pady=4)
+        tk.Label(row, text="Game-mode hotkey:", bg=BG, fg="#c8c8d0",
+                 font=("Segoe UI", 11)).pack(side=tk.LEFT)
+        self.hotkey_var = tk.StringVar(value=self.game_hotkey)
+        tk.Label(row, textvariable=self.hotkey_var, bg="#1e1e26", fg=ACCENT,
+                 font=("Consolas", 12), padx=12, pady=4).pack(side=tk.LEFT, padx=10)
+        self.hotkey_btn = tk.Button(row, text="Change", command=self._start_rebind,
+                                    relief="flat", bg=OFF, fg="white", bd=0,
+                                    padx=14, pady=5, cursor="hand2")
+        self.hotkey_btn.pack(side=tk.LEFT)
+        tk.Label(parent,
+                 text="Click Change, then press the key you want. Esc cancels, "
+                      "so you're never stuck mid-bind.",
+                 bg=BG, fg="#6b6b76", font=("Segoe UI", 9),
+                 wraplength=520, justify="left").pack(anchor="w", pady=(10, 0))
 
     # ---- chat -------------------------------------------------------------
     def _build_chat(self, parent):
@@ -213,6 +267,10 @@ class ClientApp:
 
     # ---- shutdown ---------------------------------------------------------
     def shutdown(self):
+        try:
+            self.root.unbind_all("<KeyPress>")
+        except Exception:
+            pass
         try:
             self.stream.stop()
         except Exception:

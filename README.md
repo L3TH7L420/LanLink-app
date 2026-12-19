@@ -68,8 +68,10 @@ On the **Screen** tab toolbar:
   side (they can keep using the PC under it). **Clear** wipes it.
 - **Game mode** — toggle for games that capture/hide the cursor (most FPS). It
   switches the mouse from absolute positioning to *relative* movement and hides
-  your local cursor, so aiming works. Toggle it off (or Disconnect) to get your
-  normal pointer back.
+  your local cursor, so aiming works. There's a **hotkey** (default **F10**) that
+  toggles it from anywhere — change it in the **Settings** tab (click Change,
+  press a key; **Esc cancels** the rebind). Press the hotkey again, or
+  Disconnect, to get your normal pointer back.
 
 **Chat** tab — type with your keyboard here; a small chat window pops up
 bottom-right on the host's screen, and they can type back to you.
