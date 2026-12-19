@@ -21,6 +21,7 @@ from clientapp import ClientApp
 import discovery
 import autostart
 import updater
+import config
 
 try:
     import pystray
@@ -191,6 +192,7 @@ class App:
         self.responder = None
         self.tray = None
         self._connect_mode = "control"
+        self.settings = config.load()
         self.status = tk.StringVar(value="")
         root.title("BiggieConnect")
         root.configure(bg=BG)
@@ -261,6 +263,12 @@ class App:
         self.fileserver.start()
         self.responder = discovery.Responder()
         self.responder.start()
+        self._save_role("host")
+
+    def _save_role(self, role):
+        if self.settings.get("role") != role:
+            self.settings["role"] = role
+            config.save(self.settings)
 
     def start_background(self):
         """Startup entry: run headless in the tray, no window shown at all."""
@@ -457,6 +465,7 @@ class App:
             self._home()
 
     def open_client(self, host):
+        self._save_role("viewer")
         self._clear()
         self.client = ClientApp(self.root, host, on_home=self._back_to_home)
 
@@ -484,7 +493,12 @@ def main():
         else:
             app.show_host()
     else:
-        app.autostart_connect()           # your PC: find + connect automatically
+        role = app.settings.get("role", "")
+        if role == "host":
+            app.start_background()        # 2nd PC: silent background, no window
+        elif role == "viewer":
+            app.autostart_connect()       # main PC: find + connect automatically
+        # else: first run — the home menu (from __init__) lets you pick a role
     root.mainloop()
 
 
