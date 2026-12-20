@@ -281,9 +281,11 @@ class App:
         # Don't let an auto-update restart interrupt an active control session.
         updater.set_restart_guard(
             lambda: self.host is None or getattr(self.host, "_conn", None) is None)
-        if not self.settings.get("firewall_done") and not updater._is_fullscreen():
+        exe_path = sys.executable
+        if self.settings.get("firewall_path") != exe_path and not updater._is_fullscreen():
             import firewall
-            firewall.ensure_allowed(lambda: self._save_flag("firewall_done", True))
+            firewall.ensure_allowed(
+                lambda: self._save_flag("firewall_path", exe_path))
 
     def _save_role(self, role):
         if self.settings.get("role") != role:
