@@ -25,6 +25,42 @@ def set_restart_guard(fn):
     _restart_guard = fn
 
 
+def _marker_path():
+    return os.path.join(os.path.dirname(sys.executable), ".bc_launched")
+
+
+def mark_launched():
+    """Called very early at startup so the updater's rollback can tell that a
+    freshly-installed build actually ran (a DLL crash never gets this far)."""
+    if not getattr(sys, "frozen", False):
+        return
+    try:
+        with open(_marker_path(), "w") as f:
+            f.write(str(time.time()))
+    except OSError:
+        pass
+
+
+_mutex = None
+
+
+def acquire_single_instance():
+    """True if we're the only instance; False if another is already running
+    (so the duplicate can exit and not fight over the ports)."""
+    if not getattr(sys, "frozen", False):
+        return True
+    try:
+        import ctypes
+        global _mutex
+        _mutex = ctypes.windll.kernel32.CreateMutexW(None, False,
+                                                     "BiggieConnect_singleton")
+        if not _mutex:
+            return True
+        return ctypes.windll.kernel32.GetLastError() != 183  # ALREADY_EXISTS
+    except Exception:
+        return True
+
+
 class _RECT(ctypes.Structure):
     _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
                 ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
@@ -215,22 +251,30 @@ def _download_and_swap(url, expected_size, log):
     relaunch_args = "--host --min" if _host_mode else ""
     exe_name = os.path.basename(exe)
     bak = exe + ".bak"
+    marker = _marker_path()
     bat = os.path.join(folder, "_update.bat")
+    # Flow: kill any stale instance (release the lock), back up the working exe,
+    # install the new one, launch it, then wait up to ~60s for the new build to
+    # signal it actually ran (it writes the marker very early). If it never
+    # signals (DLL crash, AV, etc.), kill it and roll back to the backup.
     with open(bat, "w") as f:
         f.write(
             "@echo off\r\n"
             "ping 127.0.0.1 -n 3 >nul\r\n"
-            # kill any stale/duplicate instances so the file isn't locked and
-            # no old copy keeps running after the update
             f'taskkill /im "{exe_name}" /f >nul 2>&1\r\n'
-            "ping 127.0.0.1 -n 2 >nul\r\n"
+            "ping 127.0.0.1 -n 4 >nul\r\n"
+            f'del /f /q "{marker}" >nul 2>&1\r\n'
             f'if exist "{bak}" del /f /q "{bak}" >nul 2>&1\r\n'
             f'copy /y "{exe}" "{bak}" >nul 2>&1\r\n'
             f'move /y "{new_exe}" "{exe}" >nul 2>&1\r\n'
             f'start "" "{exe}" {relaunch_args}\r\n'
-            "ping 127.0.0.1 -n 11 >nul\r\n"
-            f'tasklist /fi "imagename eq {exe_name}" 2>nul | find /i "{exe_name}" >nul\r\n'
-            "if errorlevel 1 (\r\n"
+            "for /l %%i in (1,1,30) do (\r\n"
+            f'  if exist "{marker}" goto ok\r\n'
+            "  ping 127.0.0.1 -n 2 >nul\r\n"
+            ")\r\n"
+            ":ok\r\n"
+            f'if not exist "{marker}" (\r\n'
+            f'  taskkill /im "{exe_name}" /f >nul 2>&1\r\n'
             f'  copy /y "{bak}" "{exe}" >nul 2>&1\r\n'
             f'  start "" "{exe}" {relaunch_args}\r\n'
             ")\r\n"

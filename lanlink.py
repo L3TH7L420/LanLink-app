@@ -281,7 +281,7 @@ class App:
         # Don't let an auto-update restart interrupt an active control session.
         updater.set_restart_guard(
             lambda: self.host is None or getattr(self.host, "_conn", None) is None)
-        if not self.settings.get("firewall_done"):
+        if not self.settings.get("firewall_done") and not updater._is_fullscreen():
             import firewall
             firewall.ensure_allowed(lambda: self._save_flag("firewall_done", True))
 
@@ -504,6 +504,10 @@ class App:
 
 def main():
     blog.setup()
+    updater.mark_launched()               # signal "this build started OK"
+    if not updater.acquire_single_instance():
+        logging.getLogger("boot").info("another instance is running; exiting")
+        return                            # don't fight over the ports
     root = tk.Tk()
     blog.wire_tk(root)
     try:
