@@ -16,6 +16,7 @@ import os
 import socket
 import string
 import threading
+import time
 
 from protocol import send_msg, recv_msg
 
@@ -71,6 +72,10 @@ class FileServer:
                 self._put(conn, req)
             elif op == "thumb":
                 self._thumb(conn, req["path"])
+            elif op == "proc_list":
+                self._proc_list(conn)
+            elif op == "proc_kill":
+                self._proc_kill(conn, req.get("pid"))
         except (ConnectionError, OSError, ValueError, KeyError) as e:
             try:
                 send_msg(conn, ERR, json.dumps({"error": str(e)}))
@@ -126,6 +131,50 @@ class FileServer:
             send_msg(conn, META, json.dumps({"ok": True}))
             send_msg(conn, DATA, buf.getvalue())
             send_msg(conn, END, b"")
+        except Exception as e:
+            send_msg(conn, ERR, json.dumps({"error": str(e)}))
+
+    def _proc_list(self, conn):
+        try:
+            import psutil
+        except Exception:
+            send_msg(conn, ERR, json.dumps({"error": "psutil not available"}))
+            return
+        # Prime CPU counters, briefly sample, then read (process_iter caches the
+        # Process objects between calls so cpu_percent is meaningful).
+        for p in psutil.process_iter():
+            try:
+                p.cpu_percent(None)
+            except Exception:
+                pass
+        time.sleep(0.12)
+        ncpu = psutil.cpu_count() or 1
+        procs = []
+        for p in psutil.process_iter(["pid", "name", "memory_info"]):
+            try:
+                info = p.info
+                cpu = p.cpu_percent(None) / ncpu
+                mem = info["memory_info"].rss / 1048576 if info.get("memory_info") else 0
+                procs.append({"pid": info["pid"], "name": info.get("name") or "?",
+                              "cpu": round(cpu, 1), "mem": round(mem, 1)})
+            except Exception:
+                continue
+        procs.sort(key=lambda x: -x["mem"])
+        send_msg(conn, META, json.dumps({"procs": procs[:500]}))
+
+    def _proc_kill(self, conn, pid):
+        try:
+            import psutil
+            p = psutil.Process(int(pid))
+            p.terminate()
+            try:
+                p.wait(timeout=2)
+            except Exception:
+                try:
+                    p.kill()
+                except Exception:
+                    pass
+            send_msg(conn, META, json.dumps({"ok": True}))
         except Exception as e:
             send_msg(conn, ERR, json.dumps({"error": str(e)}))
 

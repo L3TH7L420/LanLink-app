@@ -9,6 +9,7 @@ import tkinter as tk
 
 from viewer import StreamPanel
 from filebrowser import FilePanel
+from procpanel import ProcessPanel
 import config
 import updater
 
@@ -86,13 +87,16 @@ class ClientApp:
         # stacked views
         self.home_frame = tk.Frame(self.content, bg=BG)
         self.files_frame = tk.Frame(self.content, bg=BG)
+        self.proc_frame = tk.Frame(self.content, bg=BG)
         self.settings_frame = tk.Frame(self.content, bg=BG)
-        for f in (self.home_frame, self.files_frame, self.settings_frame):
+        for f in (self.home_frame, self.files_frame, self.proc_frame,
+                  self.settings_frame):
             f.place(relx=0, rely=0, relwidth=1, relheight=1)
 
         # nav (after frames exist so commands can reference them)
         for label, frame in (("\u25a6  Home", self.home_frame),
                              ("\U0001f4c1  Files", self.files_frame),
+                             ("\u2630  Processes", self.proc_frame),
                              ("\u2699  Settings", self.settings_frame)):
             b = tk.Button(self.sidebar, text=label, anchor="w",
                           command=lambda fr=frame: self._show(fr),
@@ -127,6 +131,7 @@ class ClientApp:
         # ---- build the views ---------------------------------------------
         self._build_home(self.home_frame)
         self.files = FilePanel(self.files_frame, self.host_ip)
+        self.proc = ProcessPanel(self.proc_frame, self.host_ip)
         self._build_settings(self.settings_frame)
 
         self.stream.set_game_hotkey(self.game_hotkey)
