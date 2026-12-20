@@ -185,11 +185,11 @@ class ClientApp:
 
         sysc = self._card(self.rightcol, "SYSTEM INFO", dashed=True)
         tk.Label(sysc, text="CPU / RAM / disk of the\nremote PC \u2014 coming soon",
-                 bg=CARD, fg=DIM, font=("Segoe UI", 9.5), justify="left").pack(
+                 bg=CARD, fg=DIM, font=("Segoe UI", 9), justify="left").pack(
                      anchor="w")
         clip = self._card(self.rightcol, "CLIPBOARD SYNC", dashed=True)
         tk.Label(clip, text="Copy here, paste there \u2014\ncoming soon",
-                 bg=CARD, fg=DIM, font=("Segoe UI", 9.5), justify="left").pack(
+                 bg=CARD, fg=DIM, font=("Segoe UI", 9), justify="left").pack(
                      anchor="w")
 
     def _card(self, parent, title, dashed=False):
