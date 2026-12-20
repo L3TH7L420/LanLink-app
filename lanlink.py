@@ -68,6 +68,8 @@ class HostExtras:
         self.canvas = None
         self._last = None
         self._color = "#ff3b30"
+        self._width = 6
+        self._sid = "0"
         self.chat = None
         self.chat_log = None
 
@@ -81,17 +83,28 @@ class HostExtras:
             self._show_overlay(ev.get("on"))
         elif t == "draw_down":
             self._ensure_overlay()
+            self.overlay.deiconify()
             self._color = ev.get("color", self._color)
-            self._last = (ev.get("x", 0), ev.get("y", 0))
+            self._width = int(ev.get("width", 6))
+            self._sid = str(ev.get("sid", 0))
+            x, y = ev.get("x", 0), ev.get("y", 0)
+            self._last = (x, y)
+            r = max(1, self._width / 2)
+            self.canvas.create_oval(x - r, y - r, x + r, y + r, fill=self._color,
+                                    outline=self._color, tags=("stroke", self._sid))
         elif t == "draw_move":
             if self.canvas is not None and self._last is not None:
                 x, y = ev.get("x", 0), ev.get("y", 0)
                 self.canvas.create_line(self._last[0], self._last[1], x, y,
-                                        fill=self._color, width=4,
-                                        capstyle="round", smooth=True)
+                                        fill=self._color, width=self._width,
+                                        capstyle="round", joinstyle="round",
+                                        smooth=True, tags=("stroke", self._sid))
                 self._last = (x, y)
         elif t == "draw_up":
             self._last = None
+        elif t == "draw_undo":
+            if self.canvas is not None:
+                self.canvas.delete(str(ev.get("sid", "")))
         elif t == "draw_clear":
             if self.canvas is not None:
                 self.canvas.delete("all")

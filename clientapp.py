@@ -22,7 +22,9 @@ LINE = "#282833"
 ACCENT = "#5b8cff"
 OFF = "#20202b"
 
-COLORS = [("Red", "#ff3b30"), ("Green", "#34c759"), ("Blue", "#0a84ff")]
+COLORS = [("Red", "#ff3b30"), ("Orange", "#ff9500"), ("Yellow", "#ffd60a"),
+          ("Green", "#34c759"), ("Blue", "#0a84ff"), ("White", "#ffffff")]
+SIZES = [("S", 4), ("M", 8), ("L", 16)]
 
 
 class ClientApp:
@@ -213,6 +215,14 @@ class ClientApp:
                            cursor="hand2", command=lambda c=hexcol: self._pick_color(c))
             sw.pack(side=tk.LEFT, padx=2, pady=6)
             self._swatches.append((hexcol, sw))
+        self._size_btns = {}
+        for lbl, w in SIZES:
+            b = tk.Button(bar, text=lbl, command=lambda ww=w: self._set_size(ww),
+                          relief="flat", bg=OFF, fg="white", bd=0, padx=9, pady=5,
+                          cursor="hand2", font=("Segoe UI", 10))
+            b.pack(side=tk.LEFT, padx=1, pady=6)
+            self._size_btns[w] = b
+        self._tbtn(bar, "\u21b6 Undo", self._undo)
         self._tbtn(bar, "Clear", self._clear_draw)
         self.game_btn = self._tbtn(bar, "\U0001f3ae Game", self._toggle_game,
                                    side=tk.RIGHT)
@@ -220,6 +230,7 @@ class ClientApp:
                               font=("Segoe UI", 9))
         self._hint.pack(side=tk.RIGHT, padx=8)
         self._mark_color(COLORS[0][1])
+        self._set_size(8)
 
     def _tbtn(self, bar, text, cmd, side=tk.LEFT):
         b = tk.Button(bar, text=text, command=cmd, relief="flat", bg=OFF,
@@ -248,6 +259,14 @@ class ClientApp:
     def _mark_color(self, hexcol):
         for c, sw in self._swatches:
             sw.configure(highlightbackground="white" if c == hexcol else "#101017")
+
+    def _set_size(self, w):
+        self.stream.set_brush(w)
+        for ww, b in self._size_btns.items():
+            b.configure(bg=ACCENT if ww == w else OFF)
+
+    def _undo(self):
+        self.stream.undo()
 
     def _clear_draw(self):
         self.stream.clear_drawing()
@@ -312,6 +331,34 @@ class ClientApp:
                  font=("Segoe UI", 9), wraplength=540, justify="left").pack(
                      anchor="w", padx=14, pady=(10, 20))
 
+        tk.Label(parent, text="Performance", bg=BG, fg="#c8c8d0",
+                 font=("Segoe UI", 11)).pack(anchor="w", padx=14, pady=(4, 2))
+        prow = tk.Frame(parent, bg=BG)
+        prow.pack(fill=tk.X, padx=14, pady=(0, 6))
+        tk.Label(prow, text="Max FPS:", bg=BG, fg=DIM,
+                 font=("Segoe UI", 10)).pack(side=tk.LEFT)
+        self._fps_btns = {}
+        for f in (30, 60, 90):
+            b = tk.Button(prow, text=str(f), command=lambda ff=f: self._set_fps_opt(ff),
+                          relief="flat", bg=OFF, fg="white", bd=0, padx=11, pady=4,
+                          cursor="hand2", font=("Segoe UI", 10))
+            b.pack(side=tk.LEFT, padx=2)
+            self._fps_btns[f] = b
+        qrow = tk.Frame(parent, bg=BG)
+        qrow.pack(fill=tk.X, padx=14, pady=(0, 16))
+        tk.Label(qrow, text="Quality:", bg=BG, fg=DIM,
+                 font=("Segoe UI", 10)).pack(side=tk.LEFT)
+        self._q_map = {"Smooth": (45, 0.85), "Balanced": (65, 1.0), "Sharp": (85, 1.0)}
+        self._q_btns = {}
+        for name in self._q_map:
+            b = tk.Button(qrow, text=name, command=lambda nn=name: self._set_quality(nn),
+                          relief="flat", bg=OFF, fg="white", bd=0, padx=11, pady=4,
+                          cursor="hand2", font=("Segoe UI", 10))
+            b.pack(side=tk.LEFT, padx=2)
+            self._q_btns[name] = b
+        self._fps_btns[60].configure(bg=ACCENT)
+        self._q_btns["Balanced"].configure(bg=ACCENT)
+
         tk.Label(parent, text=f"Updates \u2014 you're on v{updater.VERSION}", bg=BG,
                  fg="#c8c8d0", font=("Segoe UI", 11)).pack(anchor="w", padx=14)
         urow = tk.Frame(parent, bg=BG)
@@ -326,6 +373,17 @@ class ClientApp:
     def _check_updates(self):
         self.update_var.set("Checking\u2026")
         updater.check_now(lambda s: self.root.after(0, self.update_var.set, s))
+
+    def _set_fps_opt(self, f):
+        self.stream.set_stream_config(fps=f)
+        for ff, b in self._fps_btns.items():
+            b.configure(bg=ACCENT if ff == f else OFF)
+
+    def _set_quality(self, name):
+        q, sc = self._q_map[name]
+        self.stream.set_stream_config(quality=q, scale=sc)
+        for nn, b in self._q_btns.items():
+            b.configure(bg=ACCENT if nn == name else OFF)
 
     def _global_key(self, e):
         if self._capturing:
