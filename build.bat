@@ -7,7 +7,7 @@ if errorlevel 1 goto :error
 
 echo.
 echo Building LanLink.exe ...
-pyinstaller --noconfirm --onefile --windowed --name BiggieConnect ^
+pyinstaller --noconfirm --onedir --windowed --name BiggieConnect ^
   --icon icon.ico ^
   --collect-all psutil ^
   --hidden-import pynput.keyboard._win32 ^
@@ -17,8 +17,9 @@ if errorlevel 1 goto :error
 
 echo.
 echo ============================================================
-echo  Done!  Your app is here:   dist\BiggieConnect.exe
-echo  Copy that single .exe to each PC.
+echo  Done!  Your app folder is here:   dist\BiggieConnect\
+echo  Copy that whole folder to each PC and run
+echo  BiggieConnect\BiggieConnect.exe inside it.
 echo ============================================================
 pause
 exit /b 0

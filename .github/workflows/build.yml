@@ -28,19 +28,23 @@ jobs:
         shell: bash
         run: echo "v=$(python -c "import version; print(version.__version__)")" >> "$GITHUB_OUTPUT"
 
-      - name: Build exe
+      - name: Build (one-folder)
         run: >
-          pyinstaller --noconfirm --onefile --windowed --name BiggieConnect
+          pyinstaller --noconfirm --onedir --windowed --name BiggieConnect
           --icon icon.ico
           --collect-all psutil
           --hidden-import pynput.keyboard._win32
           --hidden-import pynput.mouse._win32
           lanlink.py
 
+      - name: Zip the folder
+        shell: pwsh
+        run: Compress-Archive -Path dist/BiggieConnect -DestinationPath BiggieConnect.zip -Force
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.v }}
           name: BiggieConnect v${{ steps.ver.outputs.v }}
-          files: dist/BiggieConnect.exe
+          files: BiggieConnect.zip
           fail_on_unmatched_files: true

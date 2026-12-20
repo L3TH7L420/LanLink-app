@@ -133,28 +133,21 @@ def _safe_remove(path):
 
 
 def cleanup():
-    """Delete leftovers from past updates: staged exe, backups, update scripts,
-    and stale PyInstaller _MEI temp folders from previous runs."""
+    """Delete leftovers from past updates: the backup folder, the extraction
+    staging folder, and the downloaded zip."""
     if not getattr(sys, "frozen", False):
         return
     try:
-        folder = os.path.dirname(sys.executable)
-        for n in os.listdir(folder):
-            low = n.lower()
-            if low in ("biggieconnect_new.exe", "_update.bat") or low.endswith(".bak"):
-                _safe_remove(os.path.join(folder, n))
-    except Exception:
-        pass
-    try:
         import shutil
-        import tempfile
-        tmp = tempfile.gettempdir()
-        current = getattr(sys, "_MEIPASS", "")
-        for n in os.listdir(tmp):
-            if n.startswith("_MEI"):
-                p = os.path.join(tmp, n)
-                if p and p != current:
-                    shutil.rmtree(p, ignore_errors=True)
+        app_dir = os.path.dirname(sys.executable)
+        parent = os.path.dirname(app_dir)
+        for p in (app_dir + ".bak",
+                  os.path.join(parent, "bc_staging"),
+                  os.path.join(parent, "bc_update.zip")):
+            if os.path.isdir(p):
+                shutil.rmtree(p, ignore_errors=True)
+            elif os.path.exists(p):
+                _safe_remove(p)
     except Exception:
         pass
 
@@ -168,7 +161,7 @@ def _latest():
         data = json.load(r)
     tag = data.get("tag_name", "")
     asset = next((a for a in data.get("assets", [])
-                  if a.get("name", "").lower() == "biggieconnect.exe"), None)
+                  if a.get("name", "").lower() == "biggieconnect.zip"), None)
     return tag, asset
 
 
@@ -215,58 +208,82 @@ def check_now(status_cb=lambda s: None):
 def _download_and_swap(url, expected_size, log):
     if not getattr(sys, "frozen", False):
         return  # running from source: nothing to swap
+    import shutil
+    import tempfile
+    import zipfile
+
     exe = sys.executable
-    folder = os.path.dirname(exe)
-    new_exe = os.path.join(folder, "BiggieConnect_new.exe")
+    exe_name = os.path.basename(exe)
+    app_dir = os.path.dirname(exe)            # ...\BiggieConnect
+    parent = os.path.dirname(app_dir)
+    zpath = os.path.join(parent, "bc_update.zip")
+    staging = os.path.join(parent, "bc_staging")
+
+    # 1) download the new one-folder build as a zip
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "BiggieConnect"})
-        with urllib.request.urlopen(req, timeout=180) as r, open(new_exe, "wb") as f:
-            while True:
-                chunk = r.read(256 * 1024)
-                if not chunk:
-                    break
-                f.write(chunk)
+        with urllib.request.urlopen(req, timeout=300) as r, open(zpath, "wb") as f:
+            shutil.copyfileobj(r, f, 256 * 1024)
     except Exception as e:
         log(f"download failed: {e}")
-        _safe_remove(new_exe)
-        return False
-    # Never install a partial/garbage file — that's what bricks the launch.
-    if expected_size and os.path.getsize(new_exe) != expected_size:
-        log("download incomplete; discarding")
-        _safe_remove(new_exe)
-        return False
-    try:
-        with open(new_exe, "rb") as fh:
-            if fh.read(2) != b"MZ":        # valid Windows executables start with MZ
-                log("downloaded file is not a valid .exe; discarding")
-                _safe_remove(new_exe)
-                return False
-    except OSError:
-        _safe_remove(new_exe)
+        _safe_remove(zpath)
         return False
 
-    # Self-healing swap: back up the working exe, install the new one, launch it,
-    # and if it doesn't come up within ~10s, roll back to the backup. So a bad
-    # update can never leave a broken app or need a manual reinstall.
+    # 2) verify it's complete and actually a zip
+    if expected_size and os.path.getsize(zpath) != expected_size:
+        log("zip download incomplete; discarding")
+        _safe_remove(zpath)
+        return False
+    try:
+        with open(zpath, "rb") as fh:
+            if fh.read(2) != b"PK":
+                log("downloaded file is not a zip; discarding")
+                _safe_remove(zpath)
+                return False
+    except OSError:
+        _safe_remove(zpath)
+        return False
+
+    # 3) extract to staging
+    try:
+        if os.path.isdir(staging):
+            shutil.rmtree(staging, ignore_errors=True)
+        os.makedirs(staging, exist_ok=True)
+        with zipfile.ZipFile(zpath) as z:
+            z.extractall(staging)
+    except Exception as e:
+        log(f"extract failed: {e}")
+        shutil.rmtree(staging, ignore_errors=True)
+        _safe_remove(zpath)
+        return False
+
+    # 4) find the extracted app folder (contains BiggieConnect.exe)
+    new_app = os.path.join(staging, "BiggieConnect")
+    if not os.path.isfile(os.path.join(new_app, exe_name)):
+        new_app = None
+        for root, _dirs, files in os.walk(staging):
+            if exe_name in files:
+                new_app = root
+                break
+        if not new_app:
+            log("new build not found inside zip")
+            return False
+
+    # 5) hand off to a self-healing folder swap (runs from TEMP, not inside the
+    #    folder being replaced). Rolls back if the new build doesn't signal it ran.
     relaunch_args = "--host --min" if _host_mode else ""
-    exe_name = os.path.basename(exe)
-    bak = exe + ".bak"
-    marker = _marker_path()
-    bat = os.path.join(folder, "_update.bat")
-    # Flow: kill any stale instance (release the lock), back up the working exe,
-    # install the new one, launch it, then wait up to ~60s for the new build to
-    # signal it actually ran (it writes the marker very early). If it never
-    # signals (DLL crash, AV, etc.), kill it and roll back to the backup.
+    bak = app_dir + ".bak"
+    marker = _marker_path()                   # app_dir\.bc_launched
+    bat = os.path.join(tempfile.gettempdir(), "bc_update.bat")
     with open(bat, "w") as f:
         f.write(
             "@echo off\r\n"
             "ping 127.0.0.1 -n 3 >nul\r\n"
             f'taskkill /im "{exe_name}" /f >nul 2>&1\r\n'
             "ping 127.0.0.1 -n 4 >nul\r\n"
-            f'del /f /q "{marker}" >nul 2>&1\r\n'
-            f'if exist "{bak}" del /f /q "{bak}" >nul 2>&1\r\n'
-            f'copy /y "{exe}" "{bak}" >nul 2>&1\r\n'
-            f'move /y "{new_exe}" "{exe}" >nul 2>&1\r\n'
+            f'if exist "{bak}" rmdir /s /q "{bak}" >nul 2>&1\r\n'
+            f'move "{app_dir}" "{bak}" >nul 2>&1\r\n'
+            f'move "{new_app}" "{app_dir}" >nul 2>&1\r\n'
             f'start "" "{exe}" {relaunch_args}\r\n'
             "for /l %%i in (1,1,30) do (\r\n"
             f'  if exist "{marker}" goto ok\r\n'
@@ -275,10 +292,14 @@ def _download_and_swap(url, expected_size, log):
             ":ok\r\n"
             f'if not exist "{marker}" (\r\n'
             f'  taskkill /im "{exe_name}" /f >nul 2>&1\r\n'
-            f'  copy /y "{bak}" "{exe}" >nul 2>&1\r\n'
+            f'  if exist "{app_dir}" rmdir /s /q "{app_dir}" >nul 2>&1\r\n'
+            f'  move "{bak}" "{app_dir}" >nul 2>&1\r\n'
             f'  start "" "{exe}" {relaunch_args}\r\n'
+            ") else (\r\n"
+            f'  rmdir /s /q "{bak}" >nul 2>&1\r\n'
+            f'  rmdir /s /q "{staging}" >nul 2>&1\r\n'
+            f'  del /f /q "{zpath}" >nul 2>&1\r\n'
             ")\r\n"
-            f'del /f /q "{bak}" >nul 2>&1\r\n'
             'del "%~f0"\r\n'
         )
     subprocess.Popen(["cmd", "/c", bat], creationflags=0x08000000)  # no window
