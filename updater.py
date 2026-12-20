@@ -220,6 +220,10 @@ def _download_and_swap(url, expected_size, log):
         f.write(
             "@echo off\r\n"
             "ping 127.0.0.1 -n 3 >nul\r\n"
+            # kill any stale/duplicate instances so the file isn't locked and
+            # no old copy keeps running after the update
+            f'taskkill /im "{exe_name}" /f >nul 2>&1\r\n'
+            "ping 127.0.0.1 -n 2 >nul\r\n"
             f'if exist "{bak}" del /f /q "{bak}" >nul 2>&1\r\n'
             f'copy /y "{exe}" "{bak}" >nul 2>&1\r\n'
             f'move /y "{new_exe}" "{exe}" >nul 2>&1\r\n'
