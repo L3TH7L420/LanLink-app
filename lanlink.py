@@ -275,10 +275,18 @@ class App:
         self.responder = discovery.Responder()
         self.responder.start()
         self._save_role("host")
+        if not self.settings.get("firewall_done"):
+            import firewall
+            firewall.ensure_allowed(lambda: self._save_flag("firewall_done", True))
 
     def _save_role(self, role):
         if self.settings.get("role") != role:
             self.settings["role"] = role
+            config.save(self.settings)
+
+    def _save_flag(self, key, val):
+        if self.settings.get(key) != val:
+            self.settings[key] = val
             config.save(self.settings)
 
     def start_background(self):

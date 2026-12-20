@@ -4,7 +4,7 @@ Keeps things like the Game-mode hotkey so changes survive restarts.
 import json
 import os
 
-_DEFAULTS = {"game_hotkey": "F10", "role": ""}
+_DEFAULTS = {"game_hotkey": "F10", "role": "", "firewall_done": False}
 
 
 def _path():
