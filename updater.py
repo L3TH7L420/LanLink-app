@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -18,6 +19,43 @@ import urllib.request
 from version import __version__
 
 _restart_guard = None     # optional callable -> True if it's OK to restart now
+
+# If applying a given release fails this many times, stop retrying it (until a
+# newer release appears or the user reinstalls). This is the hard stop that
+# makes a self-update loop impossible.
+MAX_ATTEMPTS = 2
+
+
+def _state_dir():
+    base = (os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+            or tempfile.gettempdir())
+    d = os.path.join(base, "BiggieConnect")
+    try:
+        os.makedirs(d, exist_ok=True)
+    except OSError:
+        pass
+    return d
+
+
+def _state_path():
+    # Lives OUTSIDE the app folder, so it survives the folder swap/rollback.
+    return os.path.join(_state_dir(), "update_state.json")
+
+
+def _load_state():
+    try:
+        with open(_state_path(), "r") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _save_state(st):
+    try:
+        with open(_state_path(), "w") as f:
+            json.dump(st, f)
+    except Exception:
+        pass
 
 
 def set_restart_guard(fn):
@@ -31,13 +69,27 @@ def _marker_path():
 
 def mark_launched():
     """Called very early at startup so the updater's rollback can tell that a
-    freshly-installed build actually ran (a DLL crash never gets this far)."""
+    freshly-installed build actually ran (a DLL crash never gets this far).
+
+    Also clears the failed-attempt guard once we've actually reached (or passed)
+    the version an update was aiming for — i.e. the update really landed."""
     if not getattr(sys, "frozen", False):
         return
     try:
         with open(_marker_path(), "w") as f:
             f.write(str(time.time()))
     except OSError:
+        pass
+    # If we're now running the version a past update was trying to install
+    # (or anything newer), that update succeeded — wipe the retry guard.
+    try:
+        st = _load_state()
+        pend = st.get("pending")
+        if pend and _ver_tuple(__version__) >= _ver_tuple(pend):
+            st.pop("pending", None)
+            st.pop("attempts", None)
+            _save_state(st)
+    except Exception:
         pass
 
 
@@ -87,7 +139,7 @@ def _is_fullscreen():
 
 REPO = "L3TH7L420/LanLink-app"      # owner/repo — where releases are published
 CHECK_SECONDS = 600                 # every 10 minutes
-FIRST_DELAY = 4                     # first check almost right after launch
+FIRST_DELAY = 20                    # first check a short while after launch
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 VERSION = __version__               # exposed for the UI
 
@@ -169,11 +221,28 @@ def _check(log):
     tag, asset = _latest()
     if not tag or _ver_tuple(tag) <= _ver_tuple(__version__) or not asset:
         return
+    # Hard stop against update loops: if this exact release has already failed
+    # to apply MAX_ATTEMPTS times, leave it alone until a newer one shows up or
+    # the user reinstalls. (A newer tag gets its own fresh counter.)
+    st = _load_state()
+    attempts = st.get("attempts", {})
+    done = int(attempts.get(tag, 0))
+    if done >= MAX_ATTEMPTS:
+        log(f"{tag} failed to install {done}x already — not retrying "
+            f"(staying on {__version__}). Reinstall once to recover.")
+        return
     # Don't interrupt a full-screen game or an active control session.
     if _is_fullscreen() or (_restart_guard and not _restart_guard()):
         log(f"{tag} ready; deferring (busy)")
         return
-    log(f"New version {tag} available — updating…")
+    # Record the attempt BEFORE swapping: the swap ends by killing us, so on a
+    # rollback the restored old build reads this incremented count and knows to
+    # back off instead of thrashing.
+    attempts[tag] = done + 1
+    st["attempts"] = attempts
+    st["pending"] = tag
+    _save_state(st)
+    log(f"New version {tag} available — updating (attempt {done + 1}/{MAX_ATTEMPTS})…")
     _download_and_swap(asset["browser_download_url"], asset.get("size"), log)
 
 
@@ -278,12 +347,46 @@ def _download_and_swap(url, expected_size, log):
     with open(bat, "w") as f:
         f.write(
             "@echo off\r\n"
+            "setlocal enabledelayedexpansion\r\n"
+            # give our own process a moment to exit, then make sure nothing is
+            # still holding the exe/folder open.
             "ping 127.0.0.1 -n 3 >nul\r\n"
             f'taskkill /im "{exe_name}" /f >nul 2>&1\r\n'
             "ping 127.0.0.1 -n 4 >nul\r\n"
             f'if exist "{bak}" rmdir /s /q "{bak}" >nul 2>&1\r\n'
-            f'move "{app_dir}" "{bak}" >nul 2>&1\r\n'
-            f'move "{new_app}" "{app_dir}" >nul 2>&1\r\n'
+            # --- move the current folder aside (retry; it can stay locked for a
+            #     second or two after the process dies) ---
+            "set MOVED=0\r\n"
+            "for /l %%i in (1,1,12) do (\r\n"
+            "  if !MOVED!==0 (\r\n"
+            f'    move "{app_dir}" "{bak}" >nul 2>&1 && set MOVED=1\r\n'
+            "    if !MOVED!==0 ping 127.0.0.1 -n 2 >nul\r\n"
+            "  )\r\n"
+            ")\r\n"
+            # couldn't move it -> abort safely, old build is untouched.
+            "if !MOVED!==0 (\r\n"
+            f'  start "" "{exe}" {relaunch_args}\r\n'
+            '  del "%~f0"\r\n'
+            "  exit /b\r\n"
+            ")\r\n"
+            # --- move the new folder into place (retry) ---
+            "set INST=0\r\n"
+            "for /l %%i in (1,1,12) do (\r\n"
+            "  if !INST!==0 (\r\n"
+            f'    move "{new_app}" "{app_dir}" >nul 2>&1 && set INST=1\r\n'
+            "    if !INST!==0 ping 127.0.0.1 -n 2 >nul\r\n"
+            "  )\r\n"
+            ")\r\n"
+            # new folder didn't land -> put the old one back and relaunch it.
+            "if !INST!==0 (\r\n"
+            f'  if exist "{app_dir}" rmdir /s /q "{app_dir}" >nul 2>&1\r\n'
+            f'  move "{bak}" "{app_dir}" >nul 2>&1\r\n'
+            f'  start "" "{exe}" {relaunch_args}\r\n'
+            '  del "%~f0"\r\n'
+            "  exit /b\r\n"
+            ")\r\n"
+            # clear any stale launch marker so ONLY a genuine fresh launch counts
+            f'del /f /q "{marker}" >nul 2>&1\r\n'
             f'start "" "{exe}" {relaunch_args}\r\n'
             "for /l %%i in (1,1,30) do (\r\n"
             f'  if exist "{marker}" goto ok\r\n'
@@ -291,7 +394,9 @@ def _download_and_swap(url, expected_size, log):
             ")\r\n"
             ":ok\r\n"
             f'if not exist "{marker}" (\r\n'
+            # new build never signalled it ran -> roll back to the old one.
             f'  taskkill /im "{exe_name}" /f >nul 2>&1\r\n'
+            "  ping 127.0.0.1 -n 3 >nul\r\n"
             f'  if exist "{app_dir}" rmdir /s /q "{app_dir}" >nul 2>&1\r\n'
             f'  move "{bak}" "{app_dir}" >nul 2>&1\r\n'
             f'  start "" "{exe}" {relaunch_args}\r\n'
