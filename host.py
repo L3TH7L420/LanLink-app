@@ -17,6 +17,7 @@ import json
 import socket
 import threading
 import time
+import traceback
 
 import mss
 from PIL import Image
@@ -105,6 +106,8 @@ class Host:
                 self._serve(conn)
             except (ConnectionError, OSError) as e:
                 self.log(f"Viewer disconnected ({e})")
+            except Exception:
+                self.log("serve crashed:\n" + traceback.format_exc())
             finally:
                 try:
                     conn.close()
@@ -123,20 +126,38 @@ class Host:
 
     # ---- video ------------------------------------------------------------
     def _stream_loop(self, conn):
-        with mss.mss() as sct:
+        try:
+            sct = mss.mss()
+        except Exception:
+            # Can't init screen capture at all — keep the connection alive
+            # (heartbeats) so the viewer doesn't reconnect-loop, and log why.
+            self.log("capture init failed:\n" + traceback.format_exc())
+            while self._running and self._conn is conn:
+                send_msg(conn, HEARTBEAT)   # OSError here ends the session
+                time.sleep(2.0)
+            return
+        try:
             mon = sct.monitors[1]  # primary monitor
             send_msg(conn, HELLO, json.dumps({"w": mon["width"], "h": mon["height"]}))
             last_raw = None
             last_send = time.perf_counter()
+            cap_errs = 0
             while self._running and self._conn is conn:
                 t0 = time.perf_counter()
-                shot = sct.grab(mon)
-                raw = shot.rgb  # bytes; cheap to compare
+                # --- capture (a glitch here must NOT drop the connection) ---
+                try:
+                    shot = sct.grab(mon)
+                    raw = shot.rgb
+                    cap_errs = 0
+                except Exception as e:
+                    cap_errs += 1
+                    if cap_errs <= 3 or cap_errs % 30 == 0:
+                        self.log(f"capture error ({cap_errs}): {e!r}")
+                    send_msg(conn, HEARTBEAT)   # socket error ends session; capture error doesn't
+                    time.sleep(0.3)
+                    continue
 
                 if raw == last_raw:
-                    # Identical frame: nothing to show, so skip the encode/send.
-                    # Send a heartbeat every couple of seconds so an idle (AFK)
-                    # connection stays warm and never gets dropped.
                     if t0 - last_send > 2.0:
                         send_msg(conn, HEARTBEAT)
                         last_send = t0
@@ -147,24 +168,35 @@ class Host:
                     continue
                 last_raw = raw
 
-                img = Image.frombytes("RGB", shot.size, raw)
-                if self.scale != 1.0:
-                    img = img.resize(
-                        (max(1, int(img.width * self.scale)),
-                         max(1, int(img.height * self.scale))),
-                        Image.BILINEAR,
-                    )
-                buf = io.BytesIO()
-                img.save(buf, format="JPEG", quality=self.quality)
-                send_msg(conn, FRAME, buf.getvalue())
+                # --- encode (a glitch here must NOT drop the connection) ---
+                try:
+                    img = Image.frombytes("RGB", shot.size, raw)
+                    if self.scale != 1.0:
+                        img = img.resize(
+                            (max(1, int(img.width * self.scale)),
+                             max(1, int(img.height * self.scale))),
+                            Image.BILINEAR,
+                        )
+                    buf = io.BytesIO()
+                    img.save(buf, format="JPEG", quality=self.quality)
+                    data = buf.getvalue()
+                except Exception as e:
+                    self.log(f"encode error: {e!r}")
+                    time.sleep(0.2)
+                    continue
+
+                send_msg(conn, FRAME, data)   # socket errors propagate (viewer gone)
                 last_send = time.perf_counter()
 
-                # Pace to TARGET_FPS; if encoding already ate the budget we
-                # just loop straight on to the next frame (no artificial wait).
                 budget = 1.0 / self.fps
                 spent = time.perf_counter() - t0
                 if spent < budget:
                     time.sleep(budget - spent)
+        finally:
+            try:
+                sct.close()
+            except Exception:
+                pass
 
     # ---- input ------------------------------------------------------------
     def _input_loop(self, conn):
