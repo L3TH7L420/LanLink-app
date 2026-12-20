@@ -345,6 +345,8 @@ def _download_and_swap(url, expected_size, log):
     marker = _marker_path()                   # app_dir\.bc_launched
     swlog = os.path.join(_state_dir(), "logs", "update_swap.log")
     bat = os.path.join(tempfile.gettempdir(), "bc_update.bat")
+    # Robocopy flags: mirror, retry locked files a few times, quiet.
+    rc = "/MIR /R:6 /W:2 /NFL /NDL /NJH /NJS /NP /NC /NS"
     with open(bat, "w") as f:
         f.write(
             "@echo off\r\n"
@@ -354,49 +356,29 @@ def _download_and_swap(url, expected_size, log):
             'echo ==== swap %date% %time% ====>>"%LOG%"\r\n'
             f'echo app_dir={app_dir}>>"%LOG%"\r\n'
             f'echo new_app={new_app}>>"%LOG%"\r\n'
-            # give our own process a moment to exit, then make sure nothing is
-            # still holding the exe/folder open.
+            # let our own process exit, then force-kill any stragglers so the
+            # exe/dll files (not the folder) are writable.
             "ping 127.0.0.1 -n 3 >nul\r\n"
             f'taskkill /im "{exe_name}" /f >nul 2>&1\r\n'
             "ping 127.0.0.1 -n 4 >nul\r\n"
+            # --- back up the current install by COPYING files (never renames the
+            #     folder, so an open Explorer window / lingering handle can't block it)
             f'if exist "{bak}" rmdir /s /q "{bak}" >nul 2>&1\r\n'
-            # --- move the current folder aside (retry; it can stay locked for a
-            #     while after the process dies, e.g. by Explorer or a sync client) ---
-            "set MOVED=0\r\n"
-            "for /l %%i in (1,1,25) do (\r\n"
-            "  if !MOVED!==0 (\r\n"
-            f'    move "{app_dir}" "{bak}" >nul 2>&1 && set MOVED=1\r\n'
-            "    if !MOVED!==0 ping 127.0.0.1 -n 2 >nul\r\n"
-            "  )\r\n"
-            ")\r\n"
-            'echo move-aside result=!MOVED!>>"%LOG%"\r\n'
-            # couldn't move it -> abort safely, old build is untouched.
-            "if !MOVED!==0 (\r\n"
-            'echo ABORT: app folder stayed locked, could not move it aside>>"%LOG%"\r\n'
-            f'  start "" "{exe}" {relaunch_args}\r\n'
-            '  del "%~f0"\r\n'
-            "  exit /b\r\n"
-            ")\r\n"
-            # --- move the new folder into place (retry) ---
-            "set INST=0\r\n"
-            "for /l %%i in (1,1,25) do (\r\n"
-            "  if !INST!==0 (\r\n"
-            f'    move "{new_app}" "{app_dir}" >nul 2>&1 && set INST=1\r\n'
-            "    if !INST!==0 ping 127.0.0.1 -n 2 >nul\r\n"
-            "  )\r\n"
-            ")\r\n"
-            'echo move-in result=!INST!>>"%LOG%"\r\n'
-            # new folder didn't land -> put the old one back and relaunch it.
-            "if !INST!==0 (\r\n"
-            'echo ABORT: could not move new build into place; restoring old>>"%LOG%"\r\n'
-            f'  if exist "{app_dir}" rmdir /s /q "{app_dir}" >nul 2>&1\r\n'
-            f'  move "{bak}" "{app_dir}" >nul 2>&1\r\n'
-            f'  start "" "{exe}" {relaunch_args}\r\n'
-            '  del "%~f0"\r\n'
-            "  exit /b\r\n"
-            ")\r\n"
-            # clear any stale launch marker so ONLY a genuine fresh launch counts
+            f'robocopy "{app_dir}" "{bak}" {rc} >nul\r\n'
+            'echo backup rc=!errorlevel!>>"%LOG%"\r\n'
+            # --- install the new build OVER the existing folder, in place ---
             f'del /f /q "{marker}" >nul 2>&1\r\n'
+            f'robocopy "{new_app}" "{app_dir}" {rc} >nul\r\n'
+            "set RC=!errorlevel!\r\n"
+            'echo install rc=!RC!>>"%LOG%"\r\n'
+            # robocopy: exit code < 8 == success, >= 8 == failure.
+            "if !RC! GEQ 8 (\r\n"
+            'echo INSTALL FAILED; restoring backup>>"%LOG%"\r\n'
+            f'  robocopy "{bak}" "{app_dir}" {rc} >nul\r\n'
+            f'  start "" "{exe}" {relaunch_args}\r\n'
+            '  del "%~f0"\r\n'
+            "  exit /b\r\n"
+            ")\r\n"
             'echo launching new build>>"%LOG%"\r\n'
             f'start "" "{exe}" {relaunch_args}\r\n'
             "for /l %%i in (1,1,40) do (\r\n"
@@ -405,12 +387,11 @@ def _download_and_swap(url, expected_size, log):
             ")\r\n"
             ":ok\r\n"
             f'if not exist "{marker}" (\r\n'
-            # new build never signalled it ran -> roll back to the old one.
+            # new build never signalled it ran -> restore the backup in place.
             'echo ROLLBACK: new build never signalled it started>>"%LOG%"\r\n'
             f'  taskkill /im "{exe_name}" /f >nul 2>&1\r\n'
             "  ping 127.0.0.1 -n 3 >nul\r\n"
-            f'  if exist "{app_dir}" rmdir /s /q "{app_dir}" >nul 2>&1\r\n'
-            f'  move "{bak}" "{app_dir}" >nul 2>&1\r\n'
+            f'  robocopy "{bak}" "{app_dir}" {rc} >nul\r\n'
             f'  start "" "{exe}" {relaunch_args}\r\n'
             ") else (\r\n"
             'echo SUCCESS: new build is running>>"%LOG%"\r\n'

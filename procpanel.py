@@ -138,8 +138,9 @@ class ProcessPanel:
         except OSError as e:
             LOG.error("proc_list failed on port %s: %s", FILE_PORT, e)
             self._set_status(f"Can't reach host: {e}")
+            cmsg = f"Can't reach the other PC on port {FILE_PORT}.\n{e}"
             self.tree.after(0, lambda: (
-                self._center(f"Can't reach the other PC on port {FILE_PORT}.\n{e}"),
+                self._center(cmsg),
                 self.count.set("\u26a0 can't reach host")))
             self.busy = False
             return
@@ -170,15 +171,19 @@ class ProcessPanel:
                          else -p.get(col, 0) if desc else p.get(col, 0))
         if col == "name" and desc:
             self._procs.reverse()
-        for iid in self.tree.get_children():
-            self.tree.delete(iid)
-        for p in self._procs:
-            self.tree.insert("", "end", iid=str(p["pid"]),
-                             values=(p["name"], p["pid"], f"{p['cpu']:.1f}",
-                                     f"{p['mem']:.0f} MB"))
-        self.count.set(f"{len(self._procs)} processes")
-        self._set_status("")
-        self._center("" if self._procs else "No processes returned.")
+        try:
+            for iid in self.tree.get_children():
+                self.tree.delete(iid)
+            for p in self._procs:
+                self.tree.insert("", "end", iid=str(p["pid"]),
+                                 values=(p["name"], p["pid"], f"{p['cpu']:.1f}",
+                                         f"{p['mem']:.0f} MB"))
+            self.count.set(f"{len(self._procs)} processes")
+            self._set_status("")
+            self._center("" if self._procs else "No processes returned.")
+        except tk.TclError:
+            # window/tab was closed while a refresh was in flight — ignore.
+            return
 
     def _center(self, text):
         try:

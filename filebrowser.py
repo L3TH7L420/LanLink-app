@@ -206,8 +206,8 @@ class FilePanel:
                 mtype, payload = recv_msg(s)
         except OSError as e:
             LOG.error("list failed on port %s: %s", FILE_PORT, e)
-            self.tree.after(0, lambda: self._fail(
-                f"Can't reach the other PC on port {FILE_PORT}: {e}"))
+            msg = f"Can't reach the other PC on port {FILE_PORT}: {e}"
+            self.tree.after(0, lambda: self._fail(msg))
             return
         if mtype == ERR:
             err = json.loads(payload).get("error", "error")
@@ -225,7 +225,8 @@ class FilePanel:
             data = json.loads(payload)
         except Exception as e:
             LOG.error("list: bad JSON: %s", e)
-            self.tree.after(0, lambda: self._fail(f"Bad reply from host: {e}"))
+            msg = f"Bad reply from host: {e}"
+            self.tree.after(0, lambda: self._fail(msg))
             return
         LOG.info("list ok: %d drives, %d entries",
                  len(data.get("drives", [])), len(data.get("entries", [])))
