@@ -9,11 +9,14 @@ Command-line (used by the startup entry):
   --min    start minimized to the system tray (with --host)
 """
 import ctypes
+import logging
 import socket
 import sys
 import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
+
+import blog
 
 from host import Host, PORT
 from fileserver import FileServer
@@ -262,7 +265,7 @@ class App:
         Safe to call with or without the host window being built."""
         if self.host is not None:
             return
-        self.host = Host(log=lambda m: None)
+        self.host = Host(log=logging.getLogger("host").info)
         self.host.on_status = lambda t: self.root.after(0, self.status.set, t)
         self.host.on_connected = lambda c, a="": self.root.after(
             0, self._set_connected, c)
@@ -270,7 +273,7 @@ class App:
         updater.set_host_mode(True)   # updates relaunch as host, however started
         self.extras = HostExtras(self.root)
         self.host.on_draw = self.extras.on_draw
-        self.fileserver = FileServer(log=lambda m: None)
+        self.fileserver = FileServer(log=logging.getLogger("fileserver").info)
         self.fileserver.start()
         self.responder = discovery.Responder()
         self.responder.start()
@@ -500,7 +503,9 @@ class App:
 
 
 def main():
+    blog.setup()
     root = tk.Tk()
+    blog.wire_tk(root)
     try:
         from PIL import ImageTk
         root._iconimg = ImageTk.PhotoImage(_tray_image())
@@ -508,7 +513,7 @@ def main():
     except Exception:
         pass
     app = App(root)
-    updater.start(log=lambda m: None)     # check GitHub for updates every 10 min
+    updater.start(log=logging.getLogger("updater").info)   # silent, every 10 min
     if "--host" in sys.argv:
         if "--min" in sys.argv:
             app.start_background()        # headless: straight to tray, no window

@@ -11,6 +11,7 @@ Protocol (length-prefixed messages from protocol.py):
 Note: this exposes the host's filesystem to the LAN with no password — it's
 built for your own two PCs on your own network.
 """
+import io
 import json
 import os
 import socket

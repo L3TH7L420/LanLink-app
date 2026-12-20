@@ -12,6 +12,7 @@ from filebrowser import FilePanel
 from procpanel import ProcessPanel
 import config
 import updater
+import blog
 
 BG = "#14141b"
 SIDE = "#0f0f15"
@@ -397,6 +398,16 @@ class ClientApp:
         self.update_var = tk.StringVar(value="")
         tk.Label(urow, textvariable=self.update_var, bg=BG, fg=DIM,
                  font=("Segoe UI", 10)).pack(side=tk.LEFT, padx=10)
+
+        tk.Label(parent, text="Diagnostics", bg=BG, fg="#c8c8d0",
+                 font=("Segoe UI", 11)).pack(anchor="w", padx=14, pady=(16, 2))
+        tk.Button(parent, text="Open log folder", command=blog.open_log,
+                  relief="flat", bg=OFF, fg="white", bd=0, padx=14, pady=5,
+                  cursor="hand2").pack(anchor="w", padx=14)
+        tk.Label(parent, text="Errors are written to a log here \u2014 open it and "
+                 "paste the text if something goes wrong.", bg=BG, fg=DIM,
+                 font=("Segoe UI", 9), wraplength=540, justify="left").pack(
+                     anchor="w", padx=14, pady=(4, 0))
 
     def _check_updates(self):
         self.update_var.set("Checking\u2026")

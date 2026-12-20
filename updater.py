@@ -72,6 +72,10 @@ def start(log=print):
 def _loop(log):
     # First check almost right after launch (covers startup + first-open),
     # then every 10 minutes.
+    try:
+        cleanup()
+    except Exception:
+        pass
     time.sleep(FIRST_DELAY)
     while True:
         try:
@@ -89,6 +93,33 @@ def _safe_remove(path):
     try:
         os.remove(path)
     except OSError:
+        pass
+
+
+def cleanup():
+    """Delete leftovers from past updates: staged exe, backups, update scripts,
+    and stale PyInstaller _MEI temp folders from previous runs."""
+    if not getattr(sys, "frozen", False):
+        return
+    try:
+        folder = os.path.dirname(sys.executable)
+        for n in os.listdir(folder):
+            low = n.lower()
+            if low in ("biggieconnect_new.exe", "_update.bat") or low.endswith(".bak"):
+                _safe_remove(os.path.join(folder, n))
+    except Exception:
+        pass
+    try:
+        import shutil
+        import tempfile
+        tmp = tempfile.gettempdir()
+        current = getattr(sys, "_MEIPASS", "")
+        for n in os.listdir(tmp):
+            if n.startswith("_MEI"):
+                p = os.path.join(tmp, n)
+                if p and p != current:
+                    shutil.rmtree(p, ignore_errors=True)
+    except Exception:
         pass
 
 
@@ -163,21 +194,43 @@ def _download_and_swap(url, expected_size, log):
         log(f"download failed: {e}")
         _safe_remove(new_exe)
         return False
-    # Never install a partial file — that's what bricks the launch.
+    # Never install a partial/garbage file — that's what bricks the launch.
     if expected_size and os.path.getsize(new_exe) != expected_size:
         log("download incomplete; discarding")
         _safe_remove(new_exe)
         return False
+    try:
+        with open(new_exe, "rb") as fh:
+            if fh.read(2) != b"MZ":        # valid Windows executables start with MZ
+                log("downloaded file is not a valid .exe; discarding")
+                _safe_remove(new_exe)
+                return False
+    except OSError:
+        _safe_remove(new_exe)
+        return False
 
-    # Relaunch in the same role it's running now (host stays host).
+    # Self-healing swap: back up the working exe, install the new one, launch it,
+    # and if it doesn't come up within ~10s, roll back to the backup. So a bad
+    # update can never leave a broken app or need a manual reinstall.
     relaunch_args = "--host --min" if _host_mode else ""
+    exe_name = os.path.basename(exe)
+    bak = exe + ".bak"
     bat = os.path.join(folder, "_update.bat")
     with open(bat, "w") as f:
         f.write(
             "@echo off\r\n"
-            "ping 127.0.0.1 -n 3 >nul\r\n"             # wait for us to exit
-            f'move /y "{new_exe}" "{exe}" >nul\r\n'
+            "ping 127.0.0.1 -n 3 >nul\r\n"
+            f'if exist "{bak}" del /f /q "{bak}" >nul 2>&1\r\n'
+            f'copy /y "{exe}" "{bak}" >nul 2>&1\r\n'
+            f'move /y "{new_exe}" "{exe}" >nul 2>&1\r\n'
             f'start "" "{exe}" {relaunch_args}\r\n'
+            "ping 127.0.0.1 -n 11 >nul\r\n"
+            f'tasklist /fi "imagename eq {exe_name}" 2>nul | find /i "{exe_name}" >nul\r\n'
+            "if errorlevel 1 (\r\n"
+            f'  copy /y "{bak}" "{exe}" >nul 2>&1\r\n'
+            f'  start "" "{exe}" {relaunch_args}\r\n'
+            ")\r\n"
+            f'del /f /q "{bak}" >nul 2>&1\r\n'
             'del "%~f0"\r\n'
         )
     subprocess.Popen(["cmd", "/c", bat], creationflags=0x08000000)  # no window
