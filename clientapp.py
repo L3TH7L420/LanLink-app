@@ -36,6 +36,7 @@ class ClientApp:
         self.host_name = host.get("name", host["ip"])
         self.on_home = on_home
         self.streaming = False
+        self._screen_connected = False
         self.settings = config.load()
         self.game_hotkey = self.settings.get("game_hotkey", "F10")
         self._capturing = False
@@ -361,9 +362,18 @@ class ClientApp:
             self.toggle.pack_forget()
             return
         connected = st[0]
-        self.toggle.configure(text="Disconnect" if connected else "Connect",
-                              bg=OFF if connected else "#2f8f4e")
+        # Button is an ACTION, not a status light: neutral colour in both states
+        # so it can't be misread as "green = connected". State is shown by the dot.
+        self.toggle.configure(text="Disconnect" if connected else "Connect", bg=OFF)
         self.toggle.pack(side=tk.RIGHT, padx=14)
+        # Dot + status word reflect THIS tab's connection.
+        f = getattr(self, "_active", self.home_frame)
+        if f is self.files_frame or f is self.proc_frame:
+            self.dot.configure(fg="#3ec46d" if connected else "#e0574a")
+            self.statusvar.set("Connected" if connected else "Disconnected")
+        else:  # Home / screen: follow the live stream state
+            self.dot.configure(
+                fg="#3ec46d" if self._screen_connected else "#e0574a")
 
     def _screen_start(self):
         self.streaming = True
@@ -502,8 +512,14 @@ class ClientApp:
             pass
 
     def _set_state(self, connected):
-        self.root.after(
-            0, lambda: self.dot.configure(fg="#3ec46d" if connected else "#e0574a"))
+        # Remember the screen's real state, but only paint the dot from it while
+        # the Home/screen tab is the one on show (Files/Processes drive it instead).
+        self._screen_connected = connected
+
+        def apply():
+            if getattr(self, "_active", self.home_frame) is self.home_frame:
+                self.dot.configure(fg="#3ec46d" if connected else "#e0574a")
+        self.root.after(0, apply)
 
     # ---- shutdown ---------------------------------------------------------
     def shutdown(self):
