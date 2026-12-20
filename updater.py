@@ -6,6 +6,7 @@ tag is newer than the running build, downloads the new LanLink.exe and swaps it
 in on a quick restart (via a throwaway .bat). Running from source, it just skips
 the swap — there's no binary to replace.
 """
+import ctypes
 import json
 import os
 import subprocess
@@ -15,6 +16,38 @@ import time
 import urllib.request
 
 from version import __version__
+
+_restart_guard = None     # optional callable -> True if it's OK to restart now
+
+
+def set_restart_guard(fn):
+    global _restart_guard
+    _restart_guard = fn
+
+
+class _RECT(ctypes.Structure):
+    _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
+                ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+
+def _is_fullscreen():
+    """True if a full-screen app (e.g. a game) is in the foreground — don't
+    interrupt it with an update restart."""
+    try:
+        u = ctypes.windll.user32
+        hwnd = u.GetForegroundWindow()
+        if not hwnd:
+            return False
+        shell = u.GetShellWindow()
+        desktop = u.GetDesktopWindow()
+        if hwnd in (shell, desktop):
+            return False
+        rect = _RECT()
+        u.GetWindowRect(hwnd, ctypes.byref(rect))
+        sw, sh = u.GetSystemMetrics(0), u.GetSystemMetrics(1)
+        return (rect.right - rect.left) >= sw and (rect.bottom - rect.top) >= sh
+    except Exception:
+        return False
 
 REPO = "L3TH7L420/LanLink-app"      # owner/repo — where releases are published
 CHECK_SECONDS = 600                 # every 10 minutes
@@ -52,6 +85,13 @@ def _ver_tuple(v):
     return tuple(int(x) for x in str(v).strip().lstrip("v").split(".") if x.isdigit())
 
 
+def _safe_remove(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
 def _latest():
     """Return (tag, asset_dict_or_None) for the latest release, or ('', None)."""
     req = urllib.request.Request(
@@ -69,8 +109,12 @@ def _check(log):
     tag, asset = _latest()
     if not tag or _ver_tuple(tag) <= _ver_tuple(__version__) or not asset:
         return
+    # Don't interrupt a full-screen game or an active control session.
+    if _is_fullscreen() or (_restart_guard and not _restart_guard()):
+        log(f"{tag} ready; deferring (busy)")
+        return
     log(f"New version {tag} available — updating…")
-    _download_and_swap(asset["browser_download_url"], log)
+    _download_and_swap(asset["browser_download_url"], asset.get("size"), log)
 
 
 def check_now(status_cb=lambda s: None):
@@ -88,7 +132,10 @@ def check_now(status_cb=lambda s: None):
                 status_cb(f"{tag} available (no .exe on the release)")
             else:
                 status_cb(f"Updating to {tag}\u2026")
-                _download_and_swap(asset["browser_download_url"], lambda m: None)
+                ok = _download_and_swap(asset["browser_download_url"],
+                                        asset.get("size"), lambda m: None)
+                if ok is False:
+                    status_cb("Download was incomplete \u2014 try again")
         except Exception as e:
             msg = str(e)
             if "404" in msg:
@@ -98,19 +145,29 @@ def check_now(status_cb=lambda s: None):
     threading.Thread(target=run, daemon=True).start()
 
 
-def _download_and_swap(url, log):
+def _download_and_swap(url, expected_size, log):
     if not getattr(sys, "frozen", False):
         return  # running from source: nothing to swap
     exe = sys.executable
     folder = os.path.dirname(exe)
-    new_exe = os.path.join(folder, "LanLink_new.exe")
-    req = urllib.request.Request(url, headers={"User-Agent": "LanLink"})
-    with urllib.request.urlopen(req, timeout=120) as r, open(new_exe, "wb") as f:
-        while True:
-            chunk = r.read(256 * 1024)
-            if not chunk:
-                break
-            f.write(chunk)
+    new_exe = os.path.join(folder, "BiggieConnect_new.exe")
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "BiggieConnect"})
+        with urllib.request.urlopen(req, timeout=180) as r, open(new_exe, "wb") as f:
+            while True:
+                chunk = r.read(256 * 1024)
+                if not chunk:
+                    break
+                f.write(chunk)
+    except Exception as e:
+        log(f"download failed: {e}")
+        _safe_remove(new_exe)
+        return False
+    # Never install a partial file — that's what bricks the launch.
+    if expected_size and os.path.getsize(new_exe) != expected_size:
+        log("download incomplete; discarding")
+        _safe_remove(new_exe)
+        return False
 
     # Relaunch in the same role it's running now (host stays host).
     relaunch_args = "--host --min" if _host_mode else ""

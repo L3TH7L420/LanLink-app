@@ -275,6 +275,9 @@ class App:
         self.responder = discovery.Responder()
         self.responder.start()
         self._save_role("host")
+        # Don't let an auto-update restart interrupt an active control session.
+        updater.set_restart_guard(
+            lambda: self.host is None or getattr(self.host, "_conn", None) is None)
         if not self.settings.get("firewall_done"):
             import firewall
             firewall.ensure_allowed(lambda: self._save_flag("firewall_done", True))
