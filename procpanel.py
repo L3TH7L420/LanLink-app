@@ -77,6 +77,10 @@ class ProcessPanel:
         sb.pack(side=tk.RIGHT, fill=tk.Y)
         self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.tree.bind("<Double-1>", lambda e: self._end_task())
+        self.center = tk.Label(mid, text="", bg=CARD, fg=DIM,
+                               font=("Segoe UI", 11), wraplength=320,
+                               justify="center")
+        self.center.place(relx=0.5, rely=0.5, anchor="center")
 
         bottom = tk.Frame(parent, bg=BG)
         bottom.pack(fill=tk.X, padx=12, pady=8)
@@ -112,10 +116,14 @@ class ProcessPanel:
                 mtype, payload = recv_msg(s)
         except OSError as e:
             self._set_status(f"Can't reach host: {e}")
+            self.tree.after(0, lambda: self._center("Can't reach the other PC.\n"
+                                                    "Is it connected?"))
             self.busy = False
             return
         if mtype == ERR:
-            self._set_status(json.loads(payload).get("error", "error"))
+            msg = json.loads(payload).get("error", "error")
+            self._set_status(msg)
+            self.tree.after(0, lambda: self._center(msg))
             self.busy = False
             return
         self._procs = json.loads(payload).get("procs", [])
@@ -136,6 +144,14 @@ class ProcessPanel:
                                      f"{p['mem']:.0f} MB"))
         self.count.set(f"{len(self._procs)} processes")
         self._set_status("")
+        self._center("" if self._procs else "No processes returned.")
+
+    def _center(self, text):
+        try:
+            self.center.configure(text=text)
+            self.center.lift()
+        except tk.TclError:
+            pass
 
     def _sort_by(self, col):
         c, desc = self._sort

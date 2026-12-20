@@ -130,7 +130,9 @@ class ClientApp:
 
         # ---- build the views ---------------------------------------------
         self._build_home(self.home_frame)
+        self._popout_bar(self.files_frame, "Files")
         self.files = FilePanel(self.files_frame, self.host_ip)
+        self._popout_bar(self.proc_frame, "Processes")
         self.proc = ProcessPanel(self.proc_frame, self.host_ip)
         self._build_settings(self.settings_frame)
 
@@ -308,6 +310,27 @@ class ClientApp:
         self.top.pack(side=tk.TOP, fill=tk.X, before=self.content)
         self.rightcol.pack(side=tk.LEFT, fill=tk.Y, padx=(12, 0))
         self.fs_btn.configure(bg=OFF, text="\u26f6 Fullscreen")
+
+    # ---- pop-out windows --------------------------------------------------
+    def _popout_bar(self, parent, kind):
+        bar = tk.Frame(parent, bg=BG)
+        bar.pack(fill=tk.X, padx=12, pady=(8, 0))
+        tk.Button(bar, text="\u21f1 Pop out", command=lambda: self._popout(kind),
+                  relief="flat", bg=OFF, fg="white", bd=0, padx=10, pady=3,
+                  cursor="hand2", font=("Segoe UI", 9)).pack(side=tk.RIGHT)
+
+    def _popout(self, kind):
+        win = tk.Toplevel(self.root)
+        win.title(f"BiggieConnect \u2014 {kind} ({self.host_name})")
+        win.geometry("760x560")
+        win.minsize(520, 400)
+        win.configure(bg=BG)
+        holder = tk.Frame(win, bg=BG)
+        holder.pack(fill=tk.BOTH, expand=True)
+        if kind == "Files":
+            FilePanel(holder, self.host_ip)
+        else:
+            ProcessPanel(holder, self.host_ip)
 
     # ---- nav --------------------------------------------------------------
     def _show(self, frame):

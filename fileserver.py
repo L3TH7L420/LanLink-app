@@ -76,6 +76,10 @@ class FileServer:
                 self._proc_list(conn)
             elif op == "proc_kill":
                 self._proc_kill(conn, req.get("pid"))
+            else:
+                send_msg(conn, ERR, json.dumps(
+                    {"error": f"This PC's BiggieConnect is too old for '{op}' "
+                              f"\u2014 update it."}))
         except (ConnectionError, OSError, ValueError, KeyError) as e:
             try:
                 send_msg(conn, ERR, json.dumps({"error": str(e)}))
