@@ -73,7 +73,7 @@ class FilePanel:
     def __init__(self, parent, host_ip):
         self.host_ip = host_ip
         self.path = ""
-        self.connected = True
+        self.connected = False   # start disconnected; user presses Connect
         self.busy = False
         self._items = {}          # tree id -> entry
         self._icons = {}          # category -> PhotoImage
@@ -138,7 +138,7 @@ class FilePanel:
                  font=("Segoe UI", 9)).pack(side=tk.RIGHT)
 
         threading.Thread(target=self._thumb_worker, daemon=True).start()
-        self.refresh()
+        self.disconnect()   # show the disconnected placeholder until Connect
 
     # ---- icons ------------------------------------------------------------
     def _build_icons(self):

@@ -28,7 +28,7 @@ OFF = "#20202b"
 class ProcessPanel:
     def __init__(self, parent, host_ip):
         self.host_ip = host_ip
-        self.connected = True
+        self.connected = False   # start disconnected; user presses Connect
         self.busy = False
         self._procs = []
         self._sort = ("cpu", True)   # column, descending
@@ -95,7 +95,7 @@ class ProcessPanel:
         tk.Label(bottom, textvariable=self.status, bg=BG, fg=MUT,
                  font=("Segoe UI", 9)).pack(side=tk.RIGHT)
 
-        self.refresh()
+        self.disconnect()   # show the disconnected placeholder until Connect
 
     # ---- networking -------------------------------------------------------
     def _conn(self):

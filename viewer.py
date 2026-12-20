@@ -47,7 +47,7 @@ class StreamPanel:
         self.game_mode = False
         self._warping = False
         self.game_hotkey = "F10"
-        self.control_locked = False
+        self.control_locked = True   # start in draw-lock (drawing) mode by default
 
         # paint model (strokes stored in remote-screen coords)
         self.draw_color = "#ff3b30"
@@ -108,6 +108,8 @@ class StreamPanel:
                 self.on_state(True)
                 if self._cfg:
                     self._send_config()
+                # sync the current draw/control mode to the host on every connect
+                self._send({"t": "draw_mode", "on": self.control_locked})
                 self._recv_loop()
             except Exception:
                 pass          # any hiccup -> fall through and retry, never die

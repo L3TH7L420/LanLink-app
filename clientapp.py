@@ -141,9 +141,13 @@ class ClientApp:
         self.stream.set_game_hotkey(self.game_hotkey)
         self.root.bind_all("<KeyPress>", self._global_key)
 
+        # Draw-lock is on by default; reflect that in the toolbar.
+        self._apply_lock_ui(self.stream.control_locked)
+
+        # Everything starts disconnected — the user presses Connect per tab.
         self._show(self.home_frame)
-        self.streaming = True
-        self.stream.start()
+        self.streaming = False
+        self._refresh_toggle()
 
     # ---- home workspace ---------------------------------------------------
     def _build_home(self, parent):
@@ -251,11 +255,14 @@ class ClientApp:
     def _toggle_lock(self):
         locked = not self.stream.control_locked
         self.stream.set_control_lock(locked)
+        if locked:
+            self.game_btn.configure(bg=OFF)
+        self._apply_lock_ui(locked)
+
+    def _apply_lock_ui(self, locked):
         self.lock_btn.configure(
             text="\U0001f512 Draw (locked)" if locked else "\U0001f513 Control",
             bg=ACCENT if locked else OFF)
-        if locked:
-            self.game_btn.configure(bg=OFF)
         self.stat_mode.set("Draw" if locked else "Control")
         self._hint.configure(
             text="Locked \u2014 drag to draw (pick a colour). Unlock to control."
@@ -329,10 +336,10 @@ class ClientApp:
         win.configure(bg=BG)
         holder = tk.Frame(win, bg=BG)
         holder.pack(fill=tk.BOTH, expand=True)
-        if kind == "Files":
-            FilePanel(holder, self.host_ip)
-        else:
-            ProcessPanel(holder, self.host_ip)
+        # A pop-out is opened on purpose, so connect it straight away.
+        panel = FilePanel(holder, self.host_ip) if kind == "Files" \
+            else ProcessPanel(holder, self.host_ip)
+        panel.connect()
 
     # ---- nav --------------------------------------------------------------
     def _show(self, frame):
