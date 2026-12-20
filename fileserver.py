@@ -65,6 +65,7 @@ class FileServer:
                 return
             req = json.loads(payload)
             op = req.get("op")
+            self.log(f"request: {op} {req.get('path', '')}".rstrip())
             if op == "list":
                 self._list(conn, req.get("path", ""))
             elif op == "get":

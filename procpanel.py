@@ -28,6 +28,7 @@ OFF = "#20202b"
 class ProcessPanel:
     def __init__(self, parent, host_ip):
         self.host_ip = host_ip
+        self.connected = True
         self.busy = False
         self._procs = []
         self._sort = ("cpu", True)   # column, descending
@@ -105,8 +106,25 @@ class ProcessPanel:
     def _set_status(self, text):
         self.tree.after(0, self.status.set, text)
 
+    def connect(self):
+        """Re-enable and reload (per-tab Connect button)."""
+        self.connected = True
+        self.refresh()
+
+    def disconnect(self):
+        """Clear the list and stop auto-refresh (per-tab Disconnect)."""
+        self.connected = False
+        if self._auto:
+            self.auto_var.set(False)
+            self._toggle_auto()
+        for iid in self.tree.get_children():
+            self.tree.delete(iid)
+        self._procs = []
+        self.count.set("")
+        self._center("Disconnected \u2014 press Connect to view this PC's processes")
+
     def refresh(self):
-        if self.busy:
+        if self.busy or not self.connected:
             return
         self.busy = True
         self._set_status("Refreshing\u2026")
@@ -132,7 +150,17 @@ class ProcessPanel:
             self.tree.after(0, lambda: (self._center(msg), self.count.set("\u26a0 " + msg)))
             self.busy = False
             return
+        if mtype != META:
+            LOG.error("proc_list: unexpected reply type 0x%02x", mtype)
+            m = ("The other PC replied in a format this version doesn't "
+                 "understand \u2014 it's probably still on an older build.\n"
+                 "Let it finish updating, then press \u21bb Refresh.")
+            self.tree.after(0, lambda: (self._center(m),
+                                        self.count.set("\u26a0 host out of date")))
+            self.busy = False
+            return
         self._procs = json.loads(payload).get("procs", [])
+        LOG.info("proc_list ok: %d processes", len(self._procs))
         self.tree.after(0, self._populate)
         self.busy = False
 

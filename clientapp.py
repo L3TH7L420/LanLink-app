@@ -336,9 +336,42 @@ class ClientApp:
     # ---- nav --------------------------------------------------------------
     def _show(self, frame):
         frame.tkraise()
+        self._active = frame
         for f, b in self._navbtns.items():
             b.configure(fg="white" if f is frame else MUT,
                         bg="#20202b" if f is frame else SIDE)
+        self._refresh_toggle()
+
+    def _tab_state(self):
+        """(is_connected, connect_fn, disconnect_fn) for the current tab, or
+        None if the current tab has no connection to toggle (Settings)."""
+        f = getattr(self, "_active", self.home_frame)
+        if f is self.files_frame:
+            return (self.files.connected, self.files.connect, self.files.disconnect)
+        if f is self.proc_frame:
+            return (self.proc.connected, self.proc.connect, self.proc.disconnect)
+        if f is self.settings_frame:
+            return None
+        # Home / screen
+        return (self.streaming, self._screen_start, self._screen_stop)
+
+    def _refresh_toggle(self):
+        st = self._tab_state()
+        if st is None:
+            self.toggle.pack_forget()
+            return
+        connected = st[0]
+        self.toggle.configure(text="Disconnect" if connected else "Connect",
+                              bg=OFF if connected else "#2f8f4e")
+        self.toggle.pack(side=tk.RIGHT, padx=14)
+
+    def _screen_start(self):
+        self.streaming = True
+        self.stream.start()
+
+    def _screen_stop(self):
+        self.stream.stop()
+        self.streaming = False
 
     # ---- settings + hotkey ------------------------------------------------
     def _build_settings(self, parent):
@@ -447,14 +480,15 @@ class ClientApp:
 
     # ---- state ------------------------------------------------------------
     def _toggle(self):
-        if self.streaming:
-            self.stream.stop()
-            self.streaming = False
-            self.toggle.configure(text="Connect")
+        st = self._tab_state()
+        if st is None:
+            return
+        connected, connect_fn, disconnect_fn = st
+        if connected:
+            disconnect_fn()
         else:
-            self.streaming = True
-            self.toggle.configure(text="Disconnect")
-            self.stream.start()
+            connect_fn()
+        self._refresh_toggle()
 
     def _set_fps(self, n):
         self.root.after(0, self._apply_fps, n)

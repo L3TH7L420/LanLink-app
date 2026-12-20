@@ -73,6 +73,7 @@ class FilePanel:
     def __init__(self, parent, host_ip):
         self.host_ip = host_ip
         self.path = ""
+        self.connected = True
         self.busy = False
         self._items = {}          # tree id -> entry
         self._icons = {}          # category -> PhotoImage
@@ -177,7 +178,23 @@ class FilePanel:
         self.tree.after(0, self.status.set, text)
 
     # ---- listing ----------------------------------------------------------
+    def connect(self):
+        """Re-enable and reload (used by the per-tab Connect button)."""
+        self.connected = True
+        self.refresh()
+
+    def disconnect(self):
+        """Clear the view and stop loading (per-tab Disconnect)."""
+        self.connected = False
+        for iid in self.tree.get_children():
+            self.tree.delete(iid)
+        self._items.clear()
+        self.pathvar.set("Disconnected")
+        self.status.set("Disconnected \u2014 press Connect to browse this PC")
+
     def refresh(self):
+        if not self.connected:
+            return
         self._set_status("Loading\u2026")
         path = self.path
         threading.Thread(target=self._load, args=(path,), daemon=True).start()
@@ -197,7 +214,21 @@ class FilePanel:
             LOG.error("list returned error: %s", err)
             self.tree.after(0, lambda: self._fail(err))
             return
-        data = json.loads(payload)
+        if mtype != META:
+            LOG.error("list: unexpected reply type 0x%02x", mtype)
+            self.tree.after(0, lambda: self._fail(
+                "The other PC replied in a format this version doesn't "
+                "understand \u2014 it's probably still on an older build. "
+                "Let it finish updating, then hit \u21bb."))
+            return
+        try:
+            data = json.loads(payload)
+        except Exception as e:
+            LOG.error("list: bad JSON: %s", e)
+            self.tree.after(0, lambda: self._fail(f"Bad reply from host: {e}"))
+            return
+        LOG.info("list ok: %d drives, %d entries",
+                 len(data.get("drives", [])), len(data.get("entries", [])))
         self.tree.after(0, self._populate, data)
 
     def _fail(self, msg):
