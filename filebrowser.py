@@ -4,12 +4,15 @@ download/upload. Rendered into a parent frame (the Files tab).
 """
 import io
 import json
+import logging
 import os
 import queue
 import socket
 import threading
 import tkinter as tk
 from tkinter import filedialog, ttk
+
+LOG = logging.getLogger("files")
 
 from PIL import Image, ImageDraw, ImageFont, ImageTk
 
@@ -185,13 +188,24 @@ class FilePanel:
                 send_msg(s, REQ, json.dumps({"op": "list", "path": path}))
                 mtype, payload = recv_msg(s)
         except OSError as e:
-            self._set_status(f"Can't reach host: {e}")
+            LOG.error("list failed on port %s: %s", FILE_PORT, e)
+            self.tree.after(0, lambda: self._fail(
+                f"Can't reach the other PC on port {FILE_PORT}: {e}"))
             return
         if mtype == ERR:
-            self._set_status(json.loads(payload).get("error", "error"))
+            err = json.loads(payload).get("error", "error")
+            LOG.error("list returned error: %s", err)
+            self.tree.after(0, lambda: self._fail(err))
             return
         data = json.loads(payload)
         self.tree.after(0, self._populate, data)
+
+    def _fail(self, msg):
+        try:
+            self.pathvar.set("\u26a0 " + msg)
+            self.status.set(msg)
+        except tk.TclError:
+            pass
 
     def _populate(self, data):
         self._gen += 1

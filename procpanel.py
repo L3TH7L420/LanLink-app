@@ -3,6 +3,7 @@ into a parent frame (the Processes tab). List name / PID / CPU / memory, sort
 by any column, refresh (manual or auto), and End task on the selected process.
 """
 import json
+import logging
 import socket
 import threading
 import tkinter as tk
@@ -10,6 +11,8 @@ from tkinter import messagebox, ttk
 
 from protocol import send_msg, recv_msg
 from fileserver import FILE_PORT, REQ, META, ERR
+
+LOG = logging.getLogger("processes")
 
 BG = "#14141b"
 CARD = "#181821"
@@ -115,15 +118,18 @@ class ProcessPanel:
                 send_msg(s, REQ, json.dumps({"op": "proc_list"}))
                 mtype, payload = recv_msg(s)
         except OSError as e:
+            LOG.error("proc_list failed on port %s: %s", FILE_PORT, e)
             self._set_status(f"Can't reach host: {e}")
-            self.tree.after(0, lambda: self._center("Can't reach the other PC.\n"
-                                                    "Is it connected?"))
+            self.tree.after(0, lambda: (
+                self._center(f"Can't reach the other PC on port {FILE_PORT}.\n{e}"),
+                self.count.set("\u26a0 can't reach host")))
             self.busy = False
             return
         if mtype == ERR:
             msg = json.loads(payload).get("error", "error")
+            LOG.error("proc_list returned error: %s", msg)
             self._set_status(msg)
-            self.tree.after(0, lambda: self._center(msg))
+            self.tree.after(0, lambda: (self._center(msg), self.count.set("\u26a0 " + msg)))
             self.busy = False
             return
         self._procs = json.loads(payload).get("procs", [])
