@@ -133,9 +133,9 @@ class HostExtras:
         if on:
             self._ensure_overlay()
             self.overlay.deiconify()
-        elif self.overlay is not None:
-            self.canvas.delete("all")
-            self.overlay.withdraw()
+        # Switching to control mode no longer clears or hides the drawing.
+        # The overlay is click-through, so it can stay on screen; strokes
+        # persist until the user actually presses Clear (draw_clear).
 
     @staticmethod
     def _make_click_through(win):
