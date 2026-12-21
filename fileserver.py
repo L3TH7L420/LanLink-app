@@ -15,6 +15,7 @@ import io
 import json
 import os
 import socket
+import stat
 import string
 import threading
 import time
@@ -105,6 +106,14 @@ class FileServer:
         for name in sorted(os.listdir(path), key=str.lower):
             full = os.path.join(path, name)
             try:
+                st = os.lstat(full)
+                attrs = getattr(st, "st_file_attributes", 0)
+                # Skip hidden+system entries: these are the legacy junctions
+                # ("My Documents", "My Music", ...) that deny access and used to
+                # blow up navigation. Ordinary hidden files are still shown.
+                if (attrs & stat.FILE_ATTRIBUTE_HIDDEN
+                        and attrs & stat.FILE_ATTRIBUTE_SYSTEM):
+                    continue
                 is_dir = os.path.isdir(full)
                 size = 0 if is_dir else os.path.getsize(full)
             except OSError:

@@ -172,6 +172,9 @@ class FilePanel:
     def _conn(self):
         c = socket.create_connection((self.host_ip, FILE_PORT), timeout=5)
         c.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        # connect fast (5s), but allow slow disk/large transfers afterwards so a
+        # big upload/download doesn't trip the timeout mid-transfer.
+        c.settimeout(120)
         return c
 
     def _set_status(self, text):
@@ -230,7 +233,8 @@ class FilePanel:
             return
         LOG.info("list ok: %d drives, %d entries",
                  len(data.get("drives", [])), len(data.get("entries", [])))
-        self.tree.after(0, self._populate, data)
+        # commit to this path only now that the listing succeeded
+        self.tree.after(0, self._populate, data, path)
 
     def _fail(self, msg):
         try:
@@ -239,7 +243,9 @@ class FilePanel:
         except tk.TclError:
             pass
 
-    def _populate(self, data):
+    def _populate(self, data, path=None):
+        if path is not None:
+            self.path = path   # commit the now-confirmed folder
         self._gen += 1
         gen = self._gen
         for iid in self.tree.get_children():
@@ -316,21 +322,30 @@ class FilePanel:
         if not e:
             return
         if e["dir"]:
-            self.path = e["name"] if e.get("drive") else os.path.join(self.path, e["name"])
-            self.refresh()
+            target = e["name"] if e.get("drive") else os.path.join(self.path, e["name"])
+            self._navigate(target)
         else:
             self._download()
+
+    def _navigate(self, target):
+        # Load `target` WITHOUT committing self.path — it's committed only once
+        # the listing succeeds (see _load/_populate), so a failed folder can't
+        # corrupt the current path and cascade.
+        if not self.connected:
+            return
+        self._set_status("Loading\u2026")
+        threading.Thread(target=self._load, args=(target,), daemon=True).start()
 
     def _up(self):
         if not self.path:
             return
         p = self.path.rstrip("\\")
         if len(p) == 2 and p.endswith(":"):
-            self.path = ""
+            target = ""
         else:
             parent = os.path.dirname(p)
-            self.path = parent if parent else ""
-        self.refresh()
+            target = parent if parent else ""
+        self._navigate(target)
 
     # ---- transfers --------------------------------------------------------
     def _download(self):
