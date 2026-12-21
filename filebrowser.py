@@ -399,9 +399,11 @@ class FilePanel:
         threading.Thread(target=self._ul, args=(local,), daemon=True).start()
 
     def _ul(self, local):
+        name = os.path.basename(local)
         try:
-            name = os.path.basename(local)
             size = os.path.getsize(local)
+            LOG.info("upload start: %r -> %r (%d bytes)", local,
+                     os.path.join(self.path, name), size)
             with self._conn() as s:
                 send_msg(s, REQ, json.dumps(
                     {"op": "put", "path": self.path, "name": name, "size": size}))
@@ -417,11 +419,15 @@ class FilePanel:
                 send_msg(s, END, b"")
                 mtype, payload = recv_msg(s)
                 if mtype == ERR:
-                    self._set_status(json.loads(payload).get("error", "error"))
+                    err = json.loads(payload).get("error", "error")
+                    LOG.error("upload rejected by host: %s", err)
+                    self._set_status(f"Host refused: {err}")
                     return
+            LOG.info("upload ok: %s (%d bytes sent)", name, sent)
             self._set_status(f"Uploaded {name} ({_human(sent)})")
             self.tree.after(0, self.refresh)
-        except OSError as e:
+        except Exception as e:
+            LOG.exception("upload failed: %s", e)
             self._set_status(f"Upload failed: {e}")
         finally:
             self.busy = False
