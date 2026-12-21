@@ -42,6 +42,17 @@ class ProcessPanel:
         self.count = tk.StringVar(value="")
         tk.Label(top, textvariable=self.count, bg=BG, fg=DIM,
                  font=("Segoe UI", 10)).pack(side=tk.LEFT, padx=10)
+        # search / filter box
+        self.search_var = tk.StringVar()
+        sbox = tk.Frame(top, bg=CARD)
+        sbox.pack(side=tk.LEFT, padx=10)
+        tk.Label(sbox, text="\U0001f50d", bg=CARD, fg=MUT,
+                 font=("Segoe UI", 10)).pack(side=tk.LEFT, padx=(8, 2))
+        se = tk.Entry(sbox, textvariable=self.search_var, bg=CARD, fg=FG,
+                      insertbackground=FG, relief="flat", width=22,
+                      font=("Segoe UI", 10))
+        se.pack(side=tk.LEFT, ipady=4, padx=(0, 6))
+        se.bind("<KeyRelease>", lambda e: self._populate())
         tk.Button(top, text="\u21bb Refresh", command=self.refresh, relief="flat",
                   bg=OFF, fg="white", bd=0, padx=12, pady=5, cursor="hand2").pack(
                       side=tk.RIGHT)
@@ -171,16 +182,27 @@ class ProcessPanel:
                          else -p.get(col, 0) if desc else p.get(col, 0))
         if col == "name" and desc:
             self._procs.reverse()
+        flt = self.search_var.get().strip().lower()
+        rows = [p for p in self._procs
+                if flt in p["name"].lower()] if flt else self._procs
         try:
             for iid in self.tree.get_children():
                 self.tree.delete(iid)
-            for p in self._procs:
+            for p in rows:
                 self.tree.insert("", "end", iid=str(p["pid"]),
                                  values=(p["name"], p["pid"], f"{p['cpu']:.1f}",
                                          f"{p['mem']:.0f} MB"))
-            self.count.set(f"{len(self._procs)} processes")
+            if flt:
+                self.count.set(f"{len(rows)} of {len(self._procs)}")
+            else:
+                self.count.set(f"{len(self._procs)} processes")
             self._set_status("")
-            self._center("" if self._procs else "No processes returned.")
+            if not self._procs:
+                self._center("No processes returned.")
+            elif not rows:
+                self._center(f"No processes match \u201c{flt}\u201d.")
+            else:
+                self._center("")
         except tk.TclError:
             # window/tab was closed while a refresh was in flight — ignore.
             return
@@ -221,10 +243,8 @@ class ProcessPanel:
             return
         pid = sel[0]
         name = next((p["name"] for p in self._procs if str(p["pid"]) == pid), pid)
-        if not messagebox.askyesno("End task",
-                                   f"End \u201c{name}\u201d (PID {pid}) on the "
-                                   f"remote PC?\n\nUnsaved work in it will be lost."):
-            return
+        # No confirmation dialog — End task fires immediately (per user request).
+        self._set_status(f"Ending {name} (PID {pid})\u2026")
         threading.Thread(target=self._kill, args=(pid, name), daemon=True).start()
 
     def _kill(self, pid, name):
