@@ -407,6 +407,13 @@ class FilePanel:
             with self._conn() as s:
                 send_msg(s, REQ, json.dumps(
                     {"op": "put", "path": self.path, "name": name, "size": size}))
+                # pre-flight: host confirms it can write here before we stream
+                mtype, payload = recv_msg(s)
+                if mtype == ERR:
+                    err = json.loads(payload).get("error", "error")
+                    LOG.error("upload rejected by host: %s", err)
+                    self._set_status(f"Can't save there: {err}")
+                    return
                 sent = 0
                 with open(local, "rb") as f:
                     while True:

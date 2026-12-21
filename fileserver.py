@@ -195,7 +195,17 @@ class FileServer:
 
     def _put(self, conn, req):
         dest = os.path.join(req["path"], req["name"])
-        with open(dest, "wb") as f:
+        # Try to open the destination FIRST and report any problem (e.g. a
+        # protected folder like Program Files) cleanly, before the viewer
+        # streams the whole file and hits a confusing connection reset.
+        try:
+            f = open(dest, "wb")
+        except OSError as e:
+            self.log(f"put rejected: {e}")
+            send_msg(conn, ERR, json.dumps({"error": str(e)}))
+            return
+        send_msg(conn, META, json.dumps({"ready": True}))
+        with f:
             while True:
                 mtype, payload = recv_msg(conn)
                 if mtype == DATA:
